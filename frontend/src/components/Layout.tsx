@@ -1,0 +1,334 @@
+import React, { useState, useEffect } from 'react';
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+
+export const Layout: React.FC = () => {
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    return localStorage.getItem('teleguard_theme') === 'dark';
+  });
+
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+    const saved = localStorage.getItem('teleguard_sidebar_collapsed');
+    if (saved !== null) return saved === 'true';
+    return window.innerWidth < 1024;
+  });
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCircle, setSelectedCircle] = useState('Pan-India');
+  const [isCircleMenuOpen, setIsCircleMenuOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Dark mode class toggle
+  useEffect(() => {
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('teleguard_theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('teleguard_theme', 'light');
+    }
+  }, [isDark]);
+
+  // Collapsed persistence
+  useEffect(() => {
+    localStorage.setItem('teleguard_sidebar_collapsed', String(isCollapsed));
+  }, [isCollapsed]);
+
+  // Auto-collapse on smaller viewports
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth < 1024) {
+        setIsCollapsed(true);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const toggleSidebar = () => {
+    setIsCollapsed((prev) => !prev);
+  };
+
+  const toggleTheme = () => {
+    setIsDark((prev) => !prev);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchQuery.trim()) {
+      navigate(`/customers?search=${encodeURIComponent(searchQuery.trim())}`);
+    }
+  };
+
+  const navItems = [
+    { label: 'Overview', path: '/', icon: 'dashboard' },
+    { label: 'Churn Analytics', path: '/analytics', icon: 'analytics' },
+    { label: 'Risk Analysis', path: '/risk-analysis', icon: 'warning' },
+    { label: 'Customer Management', path: '/customers', icon: 'group' },
+    { label: 'Churn Prediction', path: '/predict', icon: 'trending_up' },
+    { label: 'Retention Recommendations', path: '/recommendations', icon: 'lightbulb' },
+    { label: 'Model Performance', path: '/model-performance', icon: 'speed' },
+  ];
+
+  const circles = [
+    'Pan-India',
+    'Delhi NCR',
+    'Mumbai Metro',
+    'Karnataka & Bangalore',
+    'Tamil Nadu & Chennai',
+    'Maharashtra & Goa',
+    'Hyderabad & AP',
+  ];
+
+  const sidebarWidthClass = isCollapsed ? 'w-[72px]' : 'w-64';
+  const headerLeftStyle = { left: isCollapsed ? '72px' : '256px' };
+  const mainPaddingStyle = { paddingLeft: isCollapsed ? '72px' : '256px' };
+
+  return (
+    <div className="min-h-screen bg-surface font-body-md text-body-md text-on-surface">
+      {/* SIDEBAR NAVIGATION RAIL */}
+      <aside
+        className={`fixed left-0 top-0 h-full ${sidebarWidthClass} bg-surface-container-lowest border-r border-surface-variant z-50 flex flex-col justify-between transition-all duration-300 ease-in-out select-none shadow-xs`}
+      >
+        <div className="flex flex-col">
+          {/* Brand Header */}
+          <div
+            className={`h-16 flex items-center border-b border-surface-variant transition-all duration-300 ${
+              isCollapsed ? 'justify-center px-2' : 'justify-between px-space-lg'
+            }`}
+          >
+            <div className="flex items-center gap-space-md overflow-hidden">
+              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0 shadow-sm">
+                <span className="material-symbols-outlined text-on-primary text-[20px]">waves</span>
+              </div>
+              {!isCollapsed && (
+                <div className="flex flex-col transition-opacity duration-200">
+                  <span className="font-headline-sm text-headline-sm text-on-surface leading-none font-bold tracking-tight">
+                    TeleGuard
+                  </span>
+                  <span className="font-label-sm text-label-sm text-secondary mt-0.5 tracking-wider uppercase font-semibold text-[10px]">
+                    Enterprise AI
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Sidebar toggle button (visible when expanded) */}
+            {!isCollapsed && (
+              <button
+                onClick={toggleSidebar}
+                title="Collapse Navigation (Rail Mode)"
+                aria-label="Collapse Navigation"
+                className="w-7 h-7 rounded hover:bg-surface-container flex items-center justify-center text-secondary hover:text-on-surface transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">menu_open</span>
+              </button>
+            )}
+          </div>
+
+          {/* Navigation Items */}
+          <nav className="flex flex-col gap-1.5 px-2 py-4">
+            {navItems.map((item) => {
+              const isActive =
+                item.path === '/'
+                  ? location.pathname === '/' || location.pathname === '/overview'
+                  : location.pathname.startsWith(item.path);
+
+              return (
+                <div key={item.path} className="relative group">
+                  <NavLink
+                    to={item.path}
+                    className={`flex items-center rounded-lg transition-all text-[13px] ${
+                      isCollapsed
+                        ? 'justify-center w-full py-2.5 px-0'
+                        : 'gap-3 px-3.5 py-2'
+                    } ${
+                      isActive
+                        ? 'bg-primary-fixed text-primary font-semibold border-l-4 border-primary'
+                        : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+                    }`}
+                  >
+                    <span
+                      className={`material-symbols-outlined text-[20px] shrink-0 ${
+                        isActive ? 'text-primary' : 'text-secondary group-hover:text-on-surface'
+                      }`}
+                    >
+                      {item.icon}
+                    </span>
+                    {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  </NavLink>
+
+                  {/* Floating Tooltip in Collapsed State */}
+                  {isCollapsed && (
+                    <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1 bg-neutral-900 text-white text-[12px] font-medium rounded shadow-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+                      {item.label}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Status & Engine Metadata */}
+        <div className="p-3 border-t border-surface-variant">
+          {isCollapsed ? (
+            <div className="relative group flex justify-center py-2">
+              <button
+                onClick={toggleSidebar}
+                title="Expand Navigation Sidebar"
+                aria-label="Expand Navigation"
+                className="w-8 h-8 rounded-lg bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-secondary hover:text-on-surface transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+              </button>
+              <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1 bg-neutral-900 text-white text-[12px] font-medium rounded shadow-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+                Expand Sidebar
+              </div>
+            </div>
+          ) : (
+            <div className="p-2.5 rounded-lg bg-surface-container-low border border-surface-variant flex flex-col gap-1 text-[11px]">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-secondary uppercase text-[10px]">XGBoost Engine</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              </div>
+              <div className="font-bold text-on-surface text-[12px]">v2.0 Active (p ≥ 0.60)</div>
+              <div className="text-secondary text-[10px]">Trained on 7,043 Records</div>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* TOP HEADER */}
+      <header
+        style={headerLeftStyle}
+        className="fixed top-0 right-0 h-16 bg-surface-container-lowest border-b border-surface-variant z-40 px-6 flex items-center justify-between gap-4 transition-all duration-300 ease-in-out"
+      >
+        {/* Left Section: Sidebar Toggle & Breadcrumb */}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={toggleSidebar}
+            title={isCollapsed ? 'Expand Navigation Sidebar' : 'Collapse Navigation Sidebar'}
+            aria-label="Toggle Sidebar"
+            className="w-8 h-8 rounded-lg border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-low flex items-center justify-center text-secondary hover:text-on-surface transition-colors"
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              {isCollapsed ? 'menu' : 'menu_open'}
+            </span>
+          </button>
+
+          <div className="hidden sm:flex items-center gap-2">
+            <span className="text-[12px] font-semibold text-secondary uppercase tracking-wider">
+              TeleGuard NOC
+            </span>
+            <span className="text-secondary text-sm">/</span>
+            <span className="text-[13px] font-semibold text-on-surface">
+              {navItems.find((item) =>
+                item.path === '/'
+                  ? location.pathname === '/' || location.pathname === '/overview'
+                  : location.pathname.startsWith(item.path)
+              )?.label || 'Console'}
+            </span>
+          </div>
+        </div>
+
+        {/* Right Section: Global Search, Filters, Dark Mode & Profile */}
+        <div className="flex items-center gap-3">
+          {/* Global Search Input */}
+          <form onSubmit={handleSearchSubmit} className="relative w-56 sm:w-72">
+            <span className="material-symbols-outlined text-[18px] text-secondary absolute left-3 top-1/2 -translate-y-1/2">
+              search
+            </span>
+            <input
+              className="w-full h-9 pl-9 pr-3 rounded-lg bg-surface-container-lowest border border-surface-variant font-body-md text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary transition-colors text-[13px]"
+              placeholder="Search customer ID..."
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </form>
+
+          {/* Circle / Region Selector */}
+          <div className="relative hidden md:block">
+            <button
+              className="h-9 px-3 rounded-lg bg-surface-container-lowest border border-surface-variant flex items-center gap-1.5 font-label-md text-[12px] text-on-surface hover:bg-surface-container-low transition-colors"
+              type="button"
+              onClick={() => setIsCircleMenuOpen(!isCircleMenuOpen)}
+            >
+              <span className="text-secondary">Region:</span>
+              <span className="font-medium">{selectedCircle}</span>
+              <span className="material-symbols-outlined text-[18px] text-secondary">expand_more</span>
+            </button>
+
+            {isCircleMenuOpen && (
+              <div className="absolute right-0 mt-1 w-52 bg-surface-container-lowest border border-surface-variant rounded-lg shadow-lg py-1 z-50">
+                {circles.map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => {
+                      setSelectedCircle(c);
+                      setIsCircleMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-1.5 text-[12px] hover:bg-surface-container-low flex items-center justify-between ${
+                      selectedCircle === c ? 'text-primary font-semibold bg-surface-container-low' : 'text-on-surface'
+                    }`}
+                  >
+                    <span>{c}</span>
+                    {selectedCircle === c && (
+                      <span className="material-symbols-outlined text-[16px] text-primary">check</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Theme Toggle Button */}
+          <div className="flex items-center gap-1.5 p-0.5 rounded-full bg-surface-container-low border border-surface-variant">
+            <button
+              aria-label="Toggle Dark/Light Mode"
+              className="relative flex items-center justify-between w-14 h-7 px-1.5 rounded-full bg-surface-container-highest transition-colors cursor-pointer focus:outline-none"
+              onClick={toggleTheme}
+              type="button"
+            >
+              <span
+                className={`material-symbols-outlined text-[16px] z-10 transition-opacity ${
+                  isDark ? 'text-secondary opacity-40' : 'text-on-surface'
+                }`}
+              >
+                light_mode
+              </span>
+              <span
+                className={`material-symbols-outlined text-[15px] z-10 transition-opacity ${
+                  isDark ? 'text-on-surface' : 'text-secondary opacity-40'
+                }`}
+              >
+                dark_mode
+              </span>
+              <span
+                className={`theme-toggle-knob absolute left-1 top-1 w-5 h-5 rounded-full bg-surface-container-lowest shadow-sm transition-transform duration-200 ease-out ${
+                  isDark ? 'translate-x-7' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Profile Badge */}
+          <div className="flex items-center gap-2 pl-2 border-l border-surface-variant">
+            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-[13px]">
+              <span className="material-symbols-outlined text-[18px]">person</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* MAIN VIEWPORT WITH FLUID PADDING */}
+      <main
+        style={mainPaddingStyle}
+        className="relative pt-16 bg-surface min-h-screen w-full px-6 py-6 transition-all duration-300 ease-in-out"
+      >
+        <Outlet />
+      </main>
+    </div>
+  );
+};

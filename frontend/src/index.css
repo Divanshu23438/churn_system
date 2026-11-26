@@ -1,0 +1,90 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    overscroll-behavior: none;
+    font-family: 'Inter', sans-serif;
+    background-color: #f7f9ff;
+    color: #181c20;
+  }
+  #root {
+    min-height: 100vh;
+    width: 100%;
+  }
+}
+
+/* Tabular figures for numbers */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv05" 1;
+}
+
+/* Material symbols outlined helper */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Dark mode theme overrides matching Stitch export */
+html.dark, html.dark body {
+  background-color: #0B0F19 !important;
+  color: #F8FAFC !important;
+}
+html.dark aside, html.dark header, html.dark .bg-surface-container-lowest {
+  background-color: #111827 !important;
+}
+html.dark .bg-surface, html.dark main {
+  background-color: #0B0F19 !important;
+}
+html.dark .bg-surface-container-low {
+  background-color: #1E293B !important;
+}
+html.dark .bg-surface-container {
+  background-color: #273549 !important;
+}
+html.dark .bg-surface-container-highest {
+  background-color: #334155 !important;
+}
+html.dark .border-surface-variant {
+  border-color: #1E293B !important;
+}
+html.dark .text-on-surface {
+  color: #F8FAFC !important;
+}
+html.dark .text-secondary {
+  color: #94A3B8 !important;
+}
+html.dark .text-on-surface-variant {
+  color: #CBD5E1 !important;
+}
+html.dark .bg-primary-fixed {
+  background-color: rgba(237, 28, 36, 0.18) !important;
+}
+html.dark .text-primary {
+  color: #FF4D55 !important;
+}
+html.dark input, html.dark select, html.dark textarea {
+  background-color: #1E293B !important;
+  color: #F8FAFC !important;
+  border-color: #334155 !important;
+}
+html.dark .hover\:bg-surface-container-low:hover {
+  background-color: #1E293B !important;
+}

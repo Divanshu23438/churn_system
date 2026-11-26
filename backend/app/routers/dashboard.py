@@ -51,3 +51,12 @@ def get_model_performance(
 ) -> dict:
     """Return held-out test set metrics, confusion matrix, threshold sweep, and feature importances."""
     return analytics.get_model_performance()
+
+
+@router.get("/recommendations", summary="Get aggregated retention recommendations and playbooks")
+def get_recommendations(
+    analytics: DashboardAnalyticsService = Depends(get_analytics),
+) -> dict:
+    """Return aggregated retention recommendations, playbooks, and targeted revenue exposure."""
+    return analytics.get_recommendations_summary()
+

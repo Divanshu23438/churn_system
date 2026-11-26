@@ -334,3 +334,36 @@ class DashboardAnalyticsService:
             },
             "profile": profile,
         }
+
+    def get_recommendations_summary(self) -> Dict[str, Any]:
+        """Return aggregated retention recommendations and playbook metrics across at-risk customers."""
+        df = self._ensure_loaded()
+        at_risk_df = df[df["Risk_Category"].isin(["High Risk", "Medium Risk"])]
+
+        recs_series = (
+            at_risk_df["Retention_Recommendation"]
+            .dropna()
+            .str.split("|")
+            .explode()
+            .str.strip()
+        )
+        recs_series = recs_series[
+            recs_series != "Continue regular engagement and monitor customer satisfaction"
+        ]
+        playbook_counts = [
+            {"playbook": str(pb), "target_customers": int(cnt)}
+            for pb, cnt in recs_series.value_counts().items()
+        ]
+
+        total_targeted = int(len(at_risk_df))
+        monthly_revenue_addressed = float(at_risk_df["MonthlyCharge"].sum())
+        high_risk_count = int((df["Risk_Category"] == "High Risk").sum())
+        medium_risk_count = int((df["Risk_Category"] == "Medium Risk").sum())
+
+        return {
+            "total_targeted_customers": total_targeted,
+            "high_risk_customers": high_risk_count,
+            "medium_risk_customers": medium_risk_count,
+            "monthly_revenue_addressed": round(monthly_revenue_addressed, 2),
+            "playbooks": playbook_counts,
+        }
