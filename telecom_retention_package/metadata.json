@@ -1,0 +1,8 @@
+{
+    "project": "Telecom Customer Retention System",
+    "model": "XGBoost",
+    "threshold": 0.6,
+    "number_of_features": 29,
+    "sklearn_version": "1.6.1",
+    "xgboost_version": "3.4.1"
+}

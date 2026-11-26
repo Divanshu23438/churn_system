@@ -1,0 +1,228 @@
+{
+  "project": "Telecom Customer Retention & Churn Prediction System",
+  "model": "XGBClassifier",
+  "pipeline_type": "sklearn.pipeline.Pipeline",
+  "trained_at_utc": "2026-11-26T06:13:21.587795+00:00",
+  "dataset_file": "TelcoCustomerChurn (1).csv",
+  "total_records": 7043,
+  "train_records": 5634,
+  "test_records": 1409,
+  "threshold": 0.6,
+  "risk_thresholds": {
+    "low_risk": "< 0.30",
+    "medium_risk": "0.30 to < 0.60",
+    "high_risk": ">= 0.60"
+  },
+  "number_of_features": 29,
+  "selected_features": [
+    "Gender",
+    "Age",
+    "Under30",
+    "SeniorCitizen",
+    "Married",
+    "Dependents",
+    "NumberofDependents",
+    "ReferredaFriend",
+    "Number_of_Referrals",
+    "TenureinMonths",
+    "Offer",
+    "PhoneService",
+    "AvgMonthlyLongDistanceCharges",
+    "MultipleLines",
+    "InternetService",
+    "InternetType",
+    "AvgMonthlyGBDownload",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtectionPlan",
+    "PremiumTechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "StreamingMusic",
+    "UnlimitedData",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharge"
+  ],
+  "numeric_features": [
+    "Age",
+    "NumberofDependents",
+    "Number_of_Referrals",
+    "TenureinMonths",
+    "AvgMonthlyLongDistanceCharges",
+    "AvgMonthlyGBDownload",
+    "MonthlyCharge"
+  ],
+  "categorical_features": [
+    "Gender",
+    "Under30",
+    "SeniorCitizen",
+    "Married",
+    "Dependents",
+    "ReferredaFriend",
+    "Offer",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "InternetType",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtectionPlan",
+    "PremiumTechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "StreamingMusic",
+    "UnlimitedData",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod"
+  ],
+  "categorical_options": {
+    "Gender": [
+      "Female",
+      "Male"
+    ],
+    "Under30": [
+      "No",
+      "Yes"
+    ],
+    "SeniorCitizen": [
+      "No",
+      "Yes"
+    ],
+    "Married": [
+      "No",
+      "Yes"
+    ],
+    "Dependents": [
+      "No",
+      "Yes"
+    ],
+    "ReferredaFriend": [
+      "No",
+      "Yes"
+    ],
+    "Offer": [
+      "No Offer",
+      "Offer A",
+      "Offer B",
+      "Offer C",
+      "Offer D",
+      "Offer E"
+    ],
+    "PhoneService": [
+      "No",
+      "Yes"
+    ],
+    "MultipleLines": [
+      "No",
+      "Yes"
+    ],
+    "InternetService": [
+      "No",
+      "Yes"
+    ],
+    "InternetType": [
+      "Cable",
+      "DSL",
+      "Fiber Optic",
+      "No Internet"
+    ],
+    "OnlineSecurity": [
+      "No",
+      "Yes"
+    ],
+    "OnlineBackup": [
+      "No",
+      "Yes"
+    ],
+    "DeviceProtectionPlan": [
+      "No",
+      "Yes"
+    ],
+    "PremiumTechSupport": [
+      "No",
+      "Yes"
+    ],
+    "StreamingTV": [
+      "No",
+      "Yes"
+    ],
+    "StreamingMovies": [
+      "No",
+      "Yes"
+    ],
+    "StreamingMusic": [
+      "No",
+      "Yes"
+    ],
+    "UnlimitedData": [
+      "No",
+      "Yes"
+    ],
+    "Contract": [
+      "Month-to-Month",
+      "One Year",
+      "Two Year"
+    ],
+    "PaperlessBilling": [
+      "No",
+      "Yes"
+    ],
+    "PaymentMethod": [
+      "Bank Withdrawal",
+      "Credit Card",
+      "Mailed Check"
+    ]
+  },
+  "numeric_ranges": {
+    "Age": {
+      "min": 19.0,
+      "max": 80.0,
+      "median": 46.0
+    },
+    "NumberofDependents": {
+      "min": 0.0,
+      "max": 9.0,
+      "median": 0.0
+    },
+    "Number_of_Referrals": {
+      "min": 0.0,
+      "max": 11.0,
+      "median": 0.0
+    },
+    "TenureinMonths": {
+      "min": 1.0,
+      "max": 72.0,
+      "median": 29.0
+    },
+    "AvgMonthlyLongDistanceCharges": {
+      "min": 0.0,
+      "max": 49.99,
+      "median": 22.89
+    },
+    "AvgMonthlyGBDownload": {
+      "min": 0.0,
+      "max": 85.0,
+      "median": 17.0
+    },
+    "MonthlyCharge": {
+      "min": 18.25,
+      "max": 118.75,
+      "median": 70.35
+    }
+  },
+  "excluded_id_column": "CustomerID",
+  "excluded_leakage_columns": [
+    "CustomerStatus",
+    "ChurnScore",
+    "ChurnCategory",
+    "ChurnReason"
+  ],
+  "versions": {
+    "scikit_learn": "1.9.1",
+    "xgboost": "3.4.1",
+    "pandas": "3.1.1"
+  }
+}

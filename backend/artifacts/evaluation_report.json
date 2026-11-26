@@ -1,0 +1,303 @@
+{
+  "model": "XGBoost Classifier (Unified Pipeline)",
+  "evaluated_at_utc": "2026-11-26T06:13:21.587795+00:00",
+  "dataset_split": {
+    "total_samples": 7043,
+    "train_samples": 5634,
+    "test_samples": 1409,
+    "test_size_ratio": 0.2,
+    "stratified": true,
+    "random_state": 42,
+    "class_distribution": {
+      "not_churned": 5174,
+      "churned": 1869,
+      "churn_rate_percent": 26.54,
+      "scale_pos_weight": 2.7683
+    }
+  },
+  "selected_threshold_metrics": {
+    "threshold": 0.6,
+    "accuracy": 0.8538,
+    "precision": 0.701,
+    "recall": 0.7834,
+    "f1_score": 0.7399,
+    "roc_auc": 0.9131,
+    "pr_auc": 0.7951,
+    "confusion_matrix": {
+      "true_negative": 910,
+      "false_positive": 125,
+      "false_negative": 81,
+      "true_positive": 293,
+      "matrix": [
+        [
+          910,
+          125
+        ],
+        [
+          81,
+          293
+        ]
+      ]
+    },
+    "classification_report": {
+      "Not Churned": {
+        "precision": 0.9182643794147326,
+        "recall": 0.8792270531400966,
+        "f1-score": 0.8983218163869694,
+        "support": 1035.0
+      },
+      "Churned": {
+        "precision": 0.7009569377990431,
+        "recall": 0.7834224598930482,
+        "f1-score": 0.73989898989899,
+        "support": 374.0
+      },
+      "accuracy": 0.8537970191625266,
+      "macro avg": {
+        "precision": 0.8096106586068879,
+        "recall": 0.8313247565165724,
+        "f1-score": 0.8191104031429797,
+        "support": 1409.0
+      },
+      "weighted avg": {
+        "precision": 0.8605830570838114,
+        "recall": 0.8537970191625266,
+        "f1-score": 0.8562706190083289,
+        "support": 1409.0
+      }
+    }
+  },
+  "default_0_50_threshold_metrics": {
+    "threshold": 0.5,
+    "accuracy": 0.8282,
+    "precision": 0.6369,
+    "recall": 0.8209,
+    "f1_score": 0.7173,
+    "roc_auc": 0.9131,
+    "pr_auc": 0.7951,
+    "confusion_matrix": {
+      "true_negative": 860,
+      "false_positive": 175,
+      "false_negative": 67,
+      "true_positive": 307,
+      "matrix": [
+        [
+          860,
+          175
+        ],
+        [
+          67,
+          307
+        ]
+      ]
+    },
+    "classification_report": {
+      "Not Churned": {
+        "precision": 0.9277238403451996,
+        "recall": 0.8309178743961353,
+        "f1-score": 0.8766564729867482,
+        "support": 1035.0
+      },
+      "Churned": {
+        "precision": 0.6369294605809128,
+        "recall": 0.820855614973262,
+        "f1-score": 0.7172897196261683,
+        "support": 374.0
+      },
+      "accuracy": 0.8282469836763662,
+      "macro avg": {
+        "precision": 0.7823266504630562,
+        "recall": 0.8258867446846987,
+        "f1-score": 0.7969730963064583,
+        "support": 1409.0
+      },
+      "weighted avg": {
+        "precision": 0.8505364038428268,
+        "recall": 0.8282469836763662,
+        "f1-score": 0.8343547229818816,
+        "support": 1409.0
+      }
+    }
+  },
+  "validation_threshold_sweep": [
+    {
+      "threshold": 0.2,
+      "precision": 0.4956,
+      "recall": 0.9365,
+      "f1_score": 0.6481,
+      "false_positives": 285,
+      "missed_churners": 19,
+      "identified_churners": 280
+    },
+    {
+      "threshold": 0.25,
+      "precision": 0.5161,
+      "recall": 0.913,
+      "f1_score": 0.6594,
+      "false_positives": 256,
+      "missed_churners": 26,
+      "identified_churners": 273
+    },
+    {
+      "threshold": 0.3,
+      "precision": 0.5414,
+      "recall": 0.8963,
+      "f1_score": 0.6751,
+      "false_positives": 227,
+      "missed_churners": 31,
+      "identified_churners": 268
+    },
+    {
+      "threshold": 0.35,
+      "precision": 0.5539,
+      "recall": 0.893,
+      "f1_score": 0.6837,
+      "false_positives": 215,
+      "missed_churners": 32,
+      "identified_churners": 267
+    },
+    {
+      "threshold": 0.4,
+      "precision": 0.5705,
+      "recall": 0.8796,
+      "f1_score": 0.6921,
+      "false_positives": 198,
+      "missed_churners": 36,
+      "identified_churners": 263
+    },
+    {
+      "threshold": 0.45,
+      "precision": 0.5937,
+      "recall": 0.8796,
+      "f1_score": 0.7089,
+      "false_positives": 180,
+      "missed_churners": 36,
+      "identified_churners": 263
+    },
+    {
+      "threshold": 0.5,
+      "precision": 0.6189,
+      "recall": 0.8528,
+      "f1_score": 0.7173,
+      "false_positives": 157,
+      "missed_churners": 44,
+      "identified_churners": 255
+    },
+    {
+      "threshold": 0.55,
+      "precision": 0.6399,
+      "recall": 0.8261,
+      "f1_score": 0.7212,
+      "false_positives": 139,
+      "missed_churners": 52,
+      "identified_churners": 247
+    },
+    {
+      "threshold": 0.6,
+      "precision": 0.6556,
+      "recall": 0.796,
+      "f1_score": 0.719,
+      "false_positives": 125,
+      "missed_churners": 61,
+      "identified_churners": 238
+    },
+    {
+      "threshold": 0.65,
+      "precision": 0.69,
+      "recall": 0.7592,
+      "f1_score": 0.7229,
+      "false_positives": 102,
+      "missed_churners": 72,
+      "identified_churners": 227
+    },
+    {
+      "threshold": 0.7,
+      "precision": 0.7257,
+      "recall": 0.699,
+      "f1_score": 0.7121,
+      "false_positives": 79,
+      "missed_churners": 90,
+      "identified_churners": 209
+    },
+    {
+      "threshold": 0.75,
+      "precision": 0.75,
+      "recall": 0.6522,
+      "f1_score": 0.6977,
+      "false_positives": 65,
+      "missed_churners": 104,
+      "identified_churners": 195
+    },
+    {
+      "threshold": 0.8,
+      "precision": 0.7848,
+      "recall": 0.5853,
+      "f1_score": 0.6705,
+      "false_positives": 48,
+      "missed_churners": 124,
+      "identified_churners": 175
+    }
+  ],
+  "top_feature_importances": [
+    {
+      "feature": "Contract_Month-to-Month",
+      "importance": 0.183524
+    },
+    {
+      "feature": "InternetType_No Internet",
+      "importance": 0.160941
+    },
+    {
+      "feature": "Dependents_Yes",
+      "importance": 0.067731
+    },
+    {
+      "feature": "Contract_Two Year",
+      "importance": 0.045869
+    },
+    {
+      "feature": "InternetService_No",
+      "importance": 0.030105
+    },
+    {
+      "feature": "InternetType_Fiber Optic",
+      "importance": 0.029145
+    },
+    {
+      "feature": "Number_of_Referrals",
+      "importance": 0.027016
+    },
+    {
+      "feature": "Dependents_No",
+      "importance": 0.026252
+    },
+    {
+      "feature": "SeniorCitizen_No",
+      "importance": 0.024876
+    },
+    {
+      "feature": "SeniorCitizen_Yes",
+      "importance": 0.022706
+    },
+    {
+      "feature": "PaymentMethod_Credit Card",
+      "importance": 0.02075
+    },
+    {
+      "feature": "NumberofDependents",
+      "importance": 0.01904
+    },
+    {
+      "feature": "StreamingMovies_Yes",
+      "importance": 0.01799
+    },
+    {
+      "feature": "Married_Yes",
+      "importance": 0.017732
+    },
+    {
+      "feature": "Contract_One Year",
+      "importance": 0.015304
+    }
+  ]
+}

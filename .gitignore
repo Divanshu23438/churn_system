@@ -1,0 +1,23 @@
+# Python / Virtual Environment
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment Variables & Secrets
+.env
+.env.*
+*.env
+
+# OS / Editor
+desktop.ini
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Logs
+*.log
