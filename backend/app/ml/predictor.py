@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 import joblib
 import pandas as pd
 from sklearn.pipeline import Pipeline
+import xgboost as xgb
 
 from app.config import METADATA_PATH, PIPELINE_PATH
 from app.ml.preprocessing import ID_COLUMN, prepare_inference_features
@@ -16,6 +17,7 @@ from app.schemas import (
     BulkPredictionResponse,
     BulkPredictionSummary,
     CustomerFeaturesInput,
+    FeatureContribution,
     PredictionResult,
 )
 
@@ -109,11 +111,50 @@ class ChurnPredictorService:
         )
         return BulkPredictionResponse(summary=summary, predictions=results)
 
+    def explain_instance(self, features_df: pd.DataFrame, top_k: int = 6) -> List[FeatureContribution]:
+        """Compute TreeSHAP feature contributions for a single customer instance."""
+        pipeline = self._ensure_loaded()
+        preprocessor = pipeline.named_steps["preprocessor"]
+        classifier = pipeline.named_steps["classifier"]
+
+        transformed = preprocessor.transform(features_df)
+        feature_names = preprocessor.get_feature_names_out()
+
+        booster = classifier.get_booster()
+        dmatrix = xgb.DMatrix(transformed, feature_names=list(feature_names))
+        contribs = booster.predict(dmatrix, pred_contribs=True)
+
+        instance_contribs = contribs[0, :-1]  # Exclude expected bias term at -1
+        ranked = sorted(
+            zip(feature_names, instance_contribs),
+            key=lambda x: abs(x[1]),
+            reverse=True,
+        )
+
+        explanations: List[FeatureContribution] = []
+        for raw_name, val in ranked[:top_k]:
+            clean_name = raw_name.replace("num__", "").replace("cat__", "").replace("_", " ")
+            impact = "Increases Churn" if val > 0 else "Reduces Churn"
+            explanations.append(
+                FeatureContribution(
+                    feature=clean_name,
+                    contribution=round(float(val), 4),
+                    impact=impact,
+                )
+            )
+        return explanations
+
     def predict_single(self, customer: CustomerFeaturesInput) -> PredictionResult:
-        """Predict churn probability, risk category, and retention actions for one customer."""
+        """Predict churn probability, risk category, retention actions, and feature contributions."""
         df = pd.DataFrame([customer.model_dump()])
+        features_df = prepare_inference_features(df)
         batch_result = self.predict_dataframe(df)
-        return batch_result.predictions[0]
+        single_result = batch_result.predictions[0]
+        try:
+            single_result.feature_contributions = self.explain_instance(features_df)
+        except Exception:
+            single_result.feature_contributions = []
+        return single_result
 
     def predict_bulk(self, customers: List[CustomerFeaturesInput]) -> BulkPredictionResponse:
         """Predict churn for a list of validated customer records."""

@@ -117,6 +117,14 @@ class BulkPredictionRequest(BaseModel):
     customers: List[CustomerFeaturesInput] = Field(..., min_length=1, max_length=5000)
 
 
+class FeatureContribution(BaseModel):
+    """Individual feature contribution to the customer's churn propensity."""
+
+    feature: str
+    contribution: float
+    impact: Literal["Increases Churn", "Reduces Churn"]
+
+
 class PredictionResult(BaseModel):
     """Prediction output for a single customer."""
 
@@ -127,6 +135,7 @@ class PredictionResult(BaseModel):
     risk_category: Literal["Low Risk", "Medium Risk", "High Risk"]
     threshold_used: float
     retention_recommendations: List[str]
+    feature_contributions: Optional[List[FeatureContribution]] = None
 
 
 class BulkPredictionSummary(BaseModel):

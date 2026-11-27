@@ -83,9 +83,10 @@ def get_metadata(
 def get_customer_detail(
     customer_id: str,
     analytics: DashboardAnalyticsService = Depends(get_analytics),
+    predictor: ChurnPredictorService = Depends(get_predictor),
 ) -> dict:
-    """Return full raw customer profile, model churn prediction, risk tier, and retention actions."""
-    customer = analytics.get_customer_detail(customer_id)
+    """Return full raw customer profile, model churn prediction, risk tier, retention actions, and TreeSHAP explanation."""
+    customer = analytics.get_customer_detail(customer_id, predictor=predictor)
     if customer is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

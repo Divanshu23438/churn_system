@@ -117,6 +117,9 @@ def test_predict_individual_and_customer_id_invariance(client: TestClient) -> No
     assert 0.0 <= body1["churn_probability"] <= 1.0
     assert body1["risk_category"] in {"Low Risk", "Medium Risk", "High Risk"}
     assert len(body1["retention_recommendations"]) >= 1
+    assert "feature_contributions" in body1
+    assert len(body1["feature_contributions"]) > 0
+    assert body1["feature_contributions"][0]["impact"] in {"Increases Churn", "Reduces Churn"}
 
     # Changing CustomerID must not alter model probability (CustomerID excluded from training)
     modified = {**HIGH_RISK_SAMPLE, "CustomerID": "DIFFERENT-ID-999"}
@@ -234,6 +237,8 @@ def test_customers_and_metadata_endpoints(client: TestClient) -> None:
     detail_body = detail_res.json()
     assert detail_body["customer_id"] == "8779-QRDMV"
     assert detail_body["profile"]["CustomerID"] == "8779-QRDMV"
+    assert "feature_contributions" in detail_body["prediction"]
+    assert len(detail_body["prediction"]["feature_contributions"]) > 0
 
     not_found = client.get("/api/v1/customers/DOES-NOT-EXIST")
     assert not_found.status_code == 404

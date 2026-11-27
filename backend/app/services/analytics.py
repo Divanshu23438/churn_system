@@ -298,8 +298,10 @@ class DashboardAnalyticsService:
             "items": items,
         }
 
-    def get_customer_detail(self, customer_id: str) -> Optional[Dict[str, Any]]:
-        """Return full customer profile plus model prediction and retention recommendations."""
+    def get_customer_detail(
+        self, customer_id: str, predictor: Optional[Any] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Return full customer profile plus model prediction, feature explainability, and recommendations."""
         pred_df = self._ensure_loaded()
         assert self.raw_df is not None
 
@@ -317,6 +319,21 @@ class DashboardAnalyticsService:
             for key, val in raw_row.items()
         }
 
+        # Calculate instance-level TreeSHAP feature contributions if predictor is provided
+        feature_contributions = []
+        if predictor is not None and getattr(predictor, "is_loaded", False):
+            try:
+                from app.ml.preprocessing import prepare_inference_features
+
+                inst_df = pd.DataFrame([profile])
+                feat_df = prepare_inference_features(inst_df)
+                feature_contributions = [
+                    c.model_dump()
+                    for c in predictor.explain_instance(feat_df, top_k=6)
+                ]
+            except Exception:
+                feature_contributions = []
+
         return {
             "customer_id": clean_id,
             "data_split": str(pred_row["DataSplit"]),
@@ -331,6 +348,7 @@ class DashboardAnalyticsService:
                     for rec in str(pred_row["Retention_Recommendation"]).split("|")
                     if rec.strip()
                 ],
+                "feature_contributions": feature_contributions,
             },
             "profile": profile,
         }

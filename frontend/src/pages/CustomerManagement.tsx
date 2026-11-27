@@ -463,6 +463,44 @@ export const CustomerManagement: React.FC = () => {
                     </div>
                   </div>
 
+                  {/* TreeSHAP Feature Explainability */}
+                  {selectedCustomer.prediction.feature_contributions && selectedCustomer.prediction.feature_contributions.length > 0 && (
+                    <div className="p-4 rounded-lg bg-surface-container-low border border-surface-variant flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase text-secondary">
+                          Individual XGBoost Feature Explainability (TreeSHAP)
+                        </span>
+                        <span className="text-[11px] text-secondary font-medium">
+                          Factors impacting this customer's probability
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {selectedCustomer.prediction.feature_contributions.map((fc, i) => (
+                          <div
+                            key={i}
+                            className={`p-2 rounded border flex items-center justify-between text-[12px] ${
+                              fc.impact === 'Increases Churn'
+                                ? 'bg-red-50/60 dark:bg-red-950/20 border-red-200 dark:border-red-900/40 text-red-900 dark:text-red-300'
+                                : 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/40 text-emerald-900 dark:text-emerald-300'
+                            }`}
+                          >
+                            <span className="font-semibold truncate max-w-[170px]" title={fc.feature}>
+                              {fc.feature}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="font-mono font-bold text-[11px]">
+                                {fc.contribution > 0 ? `+${fc.contribution.toFixed(3)}` : fc.contribution.toFixed(3)}
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold uppercase bg-surface-container-lowest">
+                                {fc.impact === 'Increases Churn' ? 'Risk ↑' : 'Retain ↓'}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Retention Recommendations */}
                   <div className="p-3.5 rounded-lg bg-surface-container-low border border-surface-variant flex flex-col gap-1.5">
                     <span className="text-[11px] font-bold uppercase text-secondary">

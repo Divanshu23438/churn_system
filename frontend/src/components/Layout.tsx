@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { api, type HealthResponse } from '../services/api';
 
 export const Layout: React.FC = () => {
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -15,8 +16,31 @@ export const Layout: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCircle, setSelectedCircle] = useState('Pan-India');
   const [isCircleMenuOpen, setIsCircleMenuOpen] = useState(false);
+  const [healthStatus, setHealthStatus] = useState<'connected' | 'disconnected' | 'checking'>('checking');
+  const [healthMeta, setHealthMeta] = useState<HealthResponse | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
+
+  const checkBackendHealth = async () => {
+    setHealthStatus('checking');
+    try {
+      const res = await api.checkHealth();
+      if (res.status === 'healthy') {
+        setHealthStatus('connected');
+        setHealthMeta(res);
+      } else {
+        setHealthStatus('disconnected');
+      }
+    } catch {
+      setHealthStatus('disconnected');
+    }
+  };
+
+  useEffect(() => {
+    checkBackendHealth();
+    const interval = setInterval(checkBackendHealth, 30000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Dark mode class toggle
   useEffect(() => {
@@ -282,6 +306,39 @@ export const Layout: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Live Backend Connection Indicator */}
+          <button
+            type="button"
+            onClick={checkBackendHealth}
+            title={
+              healthStatus === 'connected'
+                ? `FastAPI Live • ${healthMeta?.model_type || 'XGBClassifier'} • Threshold: ${healthMeta?.threshold || 0.6} • Click to re-check`
+                : healthStatus === 'checking'
+                ? 'Verifying FastAPI connection...'
+                : 'FastAPI Offline - Click to Retry'
+            }
+            className={`h-9 px-3 rounded-lg border flex items-center gap-2 font-label-md text-[12px] transition-colors ${
+              healthStatus === 'connected'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                : healthStatus === 'checking'
+                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                : 'bg-red-50 dark:bg-red-950/40 border-red-300 dark:border-red-800 text-red-800 dark:text-red-300'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                healthStatus === 'connected'
+                  ? 'bg-emerald-600 animate-pulse'
+                  : healthStatus === 'checking'
+                  ? 'bg-amber-600 animate-ping'
+                  : 'bg-red-600'
+              }`}
+            />
+            <span className="font-semibold hidden sm:inline">
+              {healthStatus === 'connected' ? 'Connected' : healthStatus === 'checking' ? 'Checking' : 'Disconnected'}
+            </span>
+          </button>
 
           {/* Theme Toggle Button */}
           <div className="flex items-center gap-1.5 p-0.5 rounded-full bg-surface-container-low border border-surface-variant">

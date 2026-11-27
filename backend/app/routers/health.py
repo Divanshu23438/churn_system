@@ -25,6 +25,7 @@ def read_root() -> dict:
 
 
 @router.get("/health", response_model=HealthResponse, summary="Service health check")
+@router.get("/api/v1/health", response_model=HealthResponse, include_in_schema=False)
 def health_check(
     predictor: ChurnPredictorService = Depends(get_predictor),
     analytics: DashboardAnalyticsService = Depends(get_analytics),

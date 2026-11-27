@@ -215,6 +215,12 @@ export interface CustomerListResponse {
   items: CustomerRecord[];
 }
 
+export interface FeatureContribution {
+  feature: string;
+  contribution: number;
+  impact: 'Increases Churn' | 'Reduces Churn';
+}
+
 export interface CustomerDetailResponse {
   customer_id: string;
   data_split: string;
@@ -225,6 +231,7 @@ export interface CustomerDetailResponse {
     risk_category: string;
     actual_churn: number;
     retention_recommendations: string[];
+    feature_contributions?: FeatureContribution[];
   };
   profile: Record<string, any>;
 }
@@ -237,6 +244,17 @@ export interface PredictionResult {
   risk_category: 'Low Risk' | 'Medium Risk' | 'High Risk';
   threshold_used: number;
   retention_recommendations: string[];
+  feature_contributions?: FeatureContribution[];
+}
+
+export interface HealthResponse {
+  status: string;
+  model_loaded: boolean;
+  dataset_loaded: boolean;
+  model_type: string;
+  threshold: number;
+  total_dataset_customers: number;
+  trained_at_utc: string;
 }
 
 export interface BulkPredictionSummary {
@@ -352,6 +370,9 @@ export const api = {
     request<CustomerDetailResponse>(`/customers/${encodeURIComponent(customerId)}`),
 
   getModelMetadata: () => request<any>('/customers/metadata'),
+
+  // Health & Service Readiness
+  checkHealth: () => request<HealthResponse>('/health'),
 
   // Prediction Endpoints
   predictSingle: (data: CustomerFeaturesInput) =>
