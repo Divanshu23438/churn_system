@@ -223,7 +223,7 @@ export const ModelPerformance: React.FC = () => {
                     : 'text-secondary hover:text-on-surface'
                 }`}
               >
-                ROC Curve (0.913)
+                ROC Curve ({metrics.roc_auc.toFixed(3)})
               </button>
               <button
                 onClick={() => setActiveCurveTab('pr')}
@@ -233,7 +233,7 @@ export const ModelPerformance: React.FC = () => {
                     : 'text-secondary hover:text-on-surface'
                 }`}
               >
-                PR Curve (0.795)
+                PR Curve (PR-AUC)
               </button>
             </div>
           </div>
