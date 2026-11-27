@@ -323,12 +323,57 @@ export interface CustomerFeaturesInput {
   MonthlyCharge: number;
 }
 
+const AUTH_TOKEN_KEY = 'teleguard_auth_token';
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || sessionStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${API_BASE}${cleanEndpoint}`;
-  const response = await fetch(url, options);
+
+  const headers = new Headers(options?.headers || {});
+  const token = getAuthToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+  });
 
   if (!response.ok) {
+    // Task 4: Automatically purge stored credentials on 401 Unauthorized and dispatch event
+    if (response.status === 401) {
+      setAuthToken(null);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('teleguard:auth-expired', {
+            detail: { endpoint, status: 401 },
+          })
+        );
+      }
+    }
+
     let errorDetail = `HTTP ${response.status} ${response.statusText}`;
     try {
       const errJson = await response.json();
@@ -420,4 +465,33 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     }),
+
+  // Authentication & Session
+  login: async (credentials: { username: string; password: string }) => {
+    const res = await request<{ access_token: string; token_type: string; expires_in_seconds: number; user: any }>(
+      '/auth/login',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credentials),
+      }
+    );
+    if (res?.access_token) {
+      setAuthToken(res.access_token);
+    }
+    return res;
+  },
+  getCurrentUser: () => request<{ username: string; role: string }>('/auth/me'),
+  logout: async () => {
+    try {
+      await request('/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors during logout teardown
+    } finally {
+      setAuthToken(null);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('teleguard:logged-out'));
+      }
+    }
+  },
 };

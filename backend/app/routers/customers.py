@@ -4,6 +4,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.auth import CurrentUser, get_current_user
 from app.dependencies import get_analytics, get_predictor
 from app.ml.predictor import ChurnPredictorService
 from app.services.analytics import DashboardAnalyticsService
@@ -50,6 +51,7 @@ def list_customers(
     ] = Query(default="Churn_Probability"),
     sort_order: Literal["asc", "desc"] = Query(default="desc"),
     analytics: DashboardAnalyticsService = Depends(get_analytics),
+    current_user: CurrentUser = Depends(get_current_user),
 ) -> dict:
     """Return paginated customer records enriched with model churn probability and recommendations."""
     try:
@@ -74,6 +76,7 @@ def list_customers(
 @router.get("/customers/metadata", summary="Get model feature schema and valid input options")
 def get_metadata(
     predictor: ChurnPredictorService = Depends(get_predictor),
+    current_user: CurrentUser = Depends(get_current_user),
 ) -> dict:
     """Return trained model metadata, threshold, feature list, and allowed category options."""
     return predictor.metadata
@@ -84,6 +87,7 @@ def get_customer_detail(
     customer_id: str,
     analytics: DashboardAnalyticsService = Depends(get_analytics),
     predictor: ChurnPredictorService = Depends(get_predictor),
+    current_user: CurrentUser = Depends(get_current_user),
 ) -> dict:
     """Return full raw customer profile, model churn prediction, risk tier, retention actions, and TreeSHAP explanation."""
     customer = analytics.get_customer_detail(customer_id, predictor=predictor)

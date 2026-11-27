@@ -6,6 +6,8 @@ import io
 import pandas as pd
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
+from app.auth import CurrentUser, require_analyst_or_admin
+from app.config import settings
 from app.dependencies import get_predictor
 from app.ml.predictor import ChurnPredictorService
 from app.ml.report_generator import generate_churn_report_data
@@ -29,6 +31,7 @@ router = APIRouter(prefix="/api/v1/predict", tags=["Predictions"])
 def predict_individual(
     payload: CustomerFeaturesInput,
     predictor: ChurnPredictorService = Depends(get_predictor),
+    current_user: CurrentUser = Depends(require_analyst_or_admin),
 ) -> PredictionResult:
     """Predict churn probability, churn label, risk tier, and retention actions for one customer."""
     return predictor.predict_single(payload)
@@ -42,6 +45,7 @@ def predict_individual(
 def generate_report(
     payload: ChurnReportRequest,
     predictor: ChurnPredictorService = Depends(get_predictor),
+    current_user: CurrentUser = Depends(require_analyst_or_admin),
 ) -> ChurnReportResponse:
     """Run model inference with TreeSHAP explainability and package a full audit report."""
     prediction = predictor.predict_single(payload.customer)
@@ -61,6 +65,7 @@ def generate_report(
 def predict_bulk_json(
     payload: BulkPredictionRequest,
     predictor: ChurnPredictorService = Depends(get_predictor),
+    current_user: CurrentUser = Depends(require_analyst_or_admin),
 ) -> BulkPredictionResponse:
     """Predict churn probabilities and risk distribution for a JSON array of customers."""
     return predictor.predict_bulk(payload.customers)
@@ -100,6 +105,7 @@ ALLOWED_CATEGORICAL_VALUES = {
 async def predict_bulk_csv(
     file: UploadFile = File(..., description="CSV file containing customer feature columns."),
     predictor: ChurnPredictorService = Depends(get_predictor),
+    current_user: CurrentUser = Depends(require_analyst_or_admin),
 ) -> BulkPredictionResponse:
     """Upload a CSV file of customer records to generate batch churn predictions."""
     filename = (file.filename or "").lower()
@@ -109,7 +115,24 @@ async def predict_bulk_csv(
             detail="Only .csv files are supported for bulk CSV prediction.",
         )
 
-    raw_bytes = await file.read()
+    max_bytes = settings.CSV_MAX_SIZE_MB * 1024 * 1024
+    chunks: list[bytes] = []
+    total_bytes = 0
+    chunk_size = 65536  # 64 KB
+
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"Uploaded CSV exceeds maximum allowed file size of {settings.CSV_MAX_SIZE_MB} MB.",
+            )
+        chunks.append(chunk)
+
+    raw_bytes = b"".join(chunks)
     if not raw_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -130,10 +153,10 @@ async def predict_bulk_csv(
             detail="Uploaded CSV contains headers but zero data rows.",
         )
 
-    if len(df) > 10000:
+    if len(df) > settings.CSV_MAX_ROWS:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail="CSV exceeds maximum batch limit of 10,000 rows per request.",
+            detail=f"CSV exceeds maximum batch limit of {settings.CSV_MAX_ROWS:,} rows per request.",
         )
 
     # Validate categorical column values while preserving valid missing-value handling
