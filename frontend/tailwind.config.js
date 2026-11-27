@@ -8,21 +8,21 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Light Creamy Beige Design Tokens (derived from Shutterstock #255325936)
-        'surface': '#F8F1E9',                // Main background: soft warm creamy beige
-        'surface-dim': '#E6D9CC',            // Dimmed warm beige
-        'surface-bright': '#FCF8F3',         // Highlight cream
-        'surface-container-lowest': '#FAF5EE', // Card surfaces: warm creamy ivory
-        'surface-container-low': '#F4EBE0',    // Secondary card surface / table headers
-        'surface-container': '#EFE4D7',       // Input backgrounds, chip containers
-        'surface-container-high': '#E8DCce',  // Hover states, active borders
-        'surface-container-highest': '#DFD1C2',// Dividers, card boundaries
+        // Light Creamy Beige Design Tokens (#fdf1e3)
+        'surface': '#fdf1e3',                // Main background: requested #fdf1e3
+        'surface-dim': '#e8dac8',            // Dimmed warm beige
+        'surface-bright': '#fffbf5',         // Highlight cream
+        'surface-container-lowest': '#fffaf3', // Card surfaces: warm light cream ivory
+        'surface-container-low': '#f9ecdc',    // Secondary card surface / table headers
+        'surface-container': '#f4e6d4',       // Input backgrounds, chip containers
+        'surface-container-high': '#ede0cd',  // Hover states, active borders
+        'surface-container-highest': '#e5d7c3',// Dividers, card boundaries
         'on-surface': '#261F1A',              // Warm espresso charcoal for high contrast
         'on-surface-variant': '#614E45',      // Secondary warm mocha text
         'inverse-surface': '#2B241F',
-        'inverse-on-surface': '#F8F1E9',
+        'inverse-on-surface': '#fdf1e3',
         'outline': '#9C887A',
-        'outline-variant': '#DFCFC0',
+        'outline-variant': '#e5d7c3',
         'surface-tint': '#B31B1B',
         'primary': '#B31B1B',                 // Deep crimson red accent
         'on-primary': '#FFFFFF',
@@ -31,7 +31,7 @@ export default {
         'inverse-primary': '#FFB4AB',
         'secondary': '#6B5E55',               // Warm taupe
         'on-secondary': '#FFFFFF',
-        'secondary-container': '#EAE0D5',
+        'secondary-container': '#f2e4d2',
         'on-secondary-container': '#584C43',
         'tertiary': '#1A56C4',
         'on-tertiary': '#FFFFFF',
@@ -45,17 +45,17 @@ export default {
         'primary-fixed-dim': '#FFC4C0',
         'on-primary-fixed': '#410002',
         'on-primary-fixed-variant': '#93000D',
-        'secondary-fixed': '#ECE3D9',
-        'secondary-fixed-dim': '#DACFC3',
+        'secondary-fixed': '#f4e6d4',
+        'secondary-fixed-dim': '#e3d4c0',
         'on-secondary-fixed': '#231B15',
         'on-secondary-fixed-variant': '#4F443B',
         'tertiary-fixed': '#DCE1FF',
         'tertiary-fixed-dim': '#B5C4FF',
         'on-tertiary-fixed': '#00164E',
         'on-tertiary-fixed-variant': '#003BAF',
-        'background': '#F8F1E9',
+        'background': '#fdf1e3',
         'on-background': '#261F1A',
-        'surface-variant': '#DFD1C2',
+        'surface-variant': '#e5d7c3',
         'brand': '#D82B2B',
       },
       borderRadius: {
