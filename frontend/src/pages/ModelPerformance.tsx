@@ -280,7 +280,7 @@ export const ModelPerformance: React.FC = () => {
                 />
 
                 {/* Operating Point */}
-                <circle cx="140" cy="28" fill="#bb0013" r="5" stroke="#ffffff" strokeWidth="2" />
+                <circle cx="140" cy="28" fill="#B31B1B" r="5" stroke="#FAF5EE" strokeWidth="2" />
                 <text className="font-label-sm text-[10px] font-bold fill-primary" x="150" y="26">
                   Threshold = {metrics.threshold} (Precision {(metrics.precision * 100).toFixed(0)}%, Recall {(metrics.recall * 100).toFixed(0)}%)
                 </text>

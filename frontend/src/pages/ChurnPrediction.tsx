@@ -633,7 +633,7 @@ export const ChurnPrediction: React.FC = () => {
                         {(singleResult.churn_probability * 100).toFixed(2)}% Churn Probability
                       </div>
                     </div>
-                    <span className="px-3 py-1 rounded bg-white text-on-surface text-[13px] font-bold shadow-xs">
+                    <span className="px-3 py-1 rounded bg-surface-container-lowest border border-surface-variant text-on-surface text-[13px] font-bold shadow-xs">
                       {singleResult.risk_category}
                     </span>
                   </div>
