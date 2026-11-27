@@ -8,9 +8,12 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from app.dependencies import get_predictor
 from app.ml.predictor import ChurnPredictorService
+from app.ml.report_generator import generate_churn_report_data
 from app.schemas import (
     BulkPredictionRequest,
     BulkPredictionResponse,
+    ChurnReportRequest,
+    ChurnReportResponse,
     CustomerFeaturesInput,
     PredictionResult,
 )
@@ -29,6 +32,25 @@ def predict_individual(
 ) -> PredictionResult:
     """Predict churn probability, churn label, risk tier, and retention actions for one customer."""
     return predictor.predict_single(payload)
+
+
+@router.post(
+    "/report",
+    response_model=ChurnReportResponse,
+    summary="Generate complete customer churn prediction and audit report",
+)
+def generate_report(
+    payload: ChurnReportRequest,
+    predictor: ChurnPredictorService = Depends(get_predictor),
+) -> ChurnReportResponse:
+    """Run model inference with TreeSHAP explainability and package a full audit report."""
+    prediction = predictor.predict_single(payload.customer)
+    model_name = "XGBoost Classifier"
+    return generate_churn_report_data(
+        customer=payload.customer,
+        prediction=prediction,
+        model_name=model_name,
+    )
 
 
 @router.post(

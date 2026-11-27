@@ -173,3 +173,29 @@ class ErrorResponse(BaseModel):
 
     error: str
     detail: Any
+
+
+class ChurnReportRequest(BaseModel):
+    """Request payload for generating a customer churn prediction and audit report."""
+
+    customer: CustomerFeaturesInput
+    focus_area: Optional[str] = Field(
+        default=None,
+        description="Optional focus filter.",
+    )
+
+
+class ChurnReportResponse(BaseModel):
+    """Complete diagnostic report containing customer details and prediction results."""
+
+    customer_id: str
+    generated_at_utc: str
+    model_name: str
+    risk_category: str
+    churn_probability: float
+    predicted_churn: int
+    customer_input_details: Dict[str, Any]
+    prediction_result: PredictionResult
+    report_markdown: str
+    report_json: Dict[str, Any]
+    report_csv: str

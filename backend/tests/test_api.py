@@ -137,6 +137,60 @@ def test_predict_individual_and_customer_id_invariance(client: TestClient) -> No
     assert low_body["predicted_churn"] == 0
 
 
+def test_predict_report_generation_endpoint(client: TestClient) -> None:
+    payload = {
+        "customer": HIGH_RISK_SAMPLE,
+    }
+    res = client.post("/api/v1/predict/report", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["customer_id"] == "8779-QRDMV"
+    assert data["model_name"] == "XGBoost Classifier"
+    assert data["risk_category"] in {"Low Risk", "Medium Risk", "High Risk"}
+    assert "report_markdown" in data
+    assert "report_json" in data
+    assert "report_csv" in data
+    assert "customer_input_details" in data
+    assert data["customer_input_details"]["MonthlyCharge"] == HIGH_RISK_SAMPLE["MonthlyCharge"]
+    assert data["customer_input_details"]["Contract"] == HIGH_RISK_SAMPLE["Contract"]
+    assert "8779-QRDMV" in data["report_markdown"]
+    assert "FULL CUSTOMER DETAILS & PROFILE" in data["report_markdown"]
+    assert "Month-to-Month" in data["report_markdown"]
+    assert "KEY RISK DRIVERS" in data["report_markdown"]
+    assert "XGBoost Classifier" in data["report_markdown"]
+
+
+def test_csv_formula_injection_sanitization_and_bypass_prevention(client: TestClient) -> None:
+    from app.ml.report_generator import sanitize_csv_value
+
+    # Neutralized formula and command triggers
+    assert sanitize_csv_value("=1+1") == "'=1+1"
+    assert sanitize_csv_value(" =1+1") == "' =1+1"
+    assert sanitize_csv_value("  =1+1") == "'  =1+1"
+    assert sanitize_csv_value("\t=1+1") == "'\t=1+1"
+    assert sanitize_csv_value("\n=1+1") == "'\n=1+1"
+    assert sanitize_csv_value("\r=1+1") == "'\r=1+1"
+    assert sanitize_csv_value("@SUM(A1:A10)") == "'@SUM(A1:A10)"
+    assert sanitize_csv_value("-cmd|' /C calc'!A0") == "'-cmd|' /C calc'!A0"
+
+    # Legitimate numeric values must remain numeric and unquoted
+    assert sanitize_csv_value("-0.4073") == "-0.4073"
+    assert sanitize_csv_value("+1234") == "+1234"
+    assert sanitize_csv_value("85.5") == "85.5"
+    assert sanitize_csv_value(-0.4073) == -0.4073
+    assert sanitize_csv_value(85.5) == 85.5
+    assert sanitize_csv_value(1234) == 1234
+
+    # End-to-end report endpoint CSV generation with formula customer id
+    malicious = {**HIGH_RISK_SAMPLE, "CustomerID": "  =1+1"}
+    res = client.post("/api/v1/predict/report", json={"customer": malicious})
+    assert res.status_code == 200
+    report_data = res.json()
+    assert report_data["model_name"] == "XGBoost Classifier"
+    assert "'=1+1" in report_data["report_csv"]
+
+
+
 def test_predict_individual_validation_error(client: TestClient) -> None:
     invalid = {**HIGH_RISK_SAMPLE, "Age": 10, "Contract": "Weekly"}
     res = client.post("/api/v1/predict", json=invalid)

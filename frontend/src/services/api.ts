@@ -271,6 +271,25 @@ export interface BulkPredictionResponse {
   predictions: PredictionResult[];
 }
 
+export interface ChurnReportRequest {
+  customer: CustomerFeaturesInput;
+}
+
+export interface ChurnReportResponse {
+  customer_id: string;
+  generated_at_utc: string;
+  model_name: string;
+  risk_category: 'Low Risk' | 'Medium Risk' | 'High Risk';
+  churn_probability: number;
+  predicted_churn: number;
+  customer_input_details: Record<string, any>;
+  prediction_result: PredictionResult;
+  report_markdown: string;
+  report_json: Record<string, any>;
+  report_csv?: string;
+  report_text_prompt?: string;
+}
+
 export interface CustomerFeaturesInput {
   CustomerID?: string;
   Gender: 'Male' | 'Female';
@@ -369,6 +388,9 @@ export const api = {
   getCustomerDetail: (customerId: string) =>
     request<CustomerDetailResponse>(`/customers/${encodeURIComponent(customerId)}`),
 
+  getCustomer: (customerId: string) =>
+    request<CustomerDetailResponse>(`/customers/${encodeURIComponent(customerId)}`),
+
   getModelMetadata: () => request<any>('/customers/metadata'),
 
   // Health & Service Readiness
@@ -390,4 +412,12 @@ export const api = {
       body: formData,
     });
   },
+
+  // LLM Churn Remediation Report Generator
+  generateReport: (data: ChurnReportRequest) =>
+    request<ChurnReportResponse>('/predict/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }),
 };

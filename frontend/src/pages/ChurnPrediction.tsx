@@ -9,6 +9,13 @@ import {
   type CustomerFeaturesInput,
 } from '../services/api';
 import { CardSkeleton, LoadingSkeleton, ErrorBanner, EmptyState } from '../components/Feedback';
+import { ReportModal } from '../components/ReportModal';
+import {
+  downloadReportFile,
+  buildLocalChurnReport,
+  copyReportToClipboard,
+  printOrSaveAsPdf,
+} from '../services/reportGenerator';
 
 const INITIAL_FORM: CustomerFeaturesInput = {
   CustomerID: 'CUST-INSPECT-782',
@@ -134,6 +141,160 @@ export const ChurnPrediction: React.FC = () => {
   const [bulkLoading, setBulkLoading] = useState(false);
   const [bulkResult, setBulkResult] = useState<BulkPredictionResponse | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
+
+  // LLM Report Generator Modal State
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [reportCustomer, setReportCustomer] = useState<CustomerFeaturesInput | null>(null);
+  const [reportPrediction, setReportPrediction] = useState<PredictionResult | null>(null);
+  const [watchlistLoadingId, setWatchlistLoadingId] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleOpenReportModal = (
+    cust: CustomerFeaturesInput,
+    pred: PredictionResult
+  ) => {
+    setReportCustomer(cust);
+    setReportPrediction(pred);
+    setIsReportModalOpen(true);
+  };
+
+  const handleQuickDownload = (
+    cust: CustomerFeaturesInput,
+    pred: PredictionResult,
+    format: 'md' | 'json' | 'csv'
+  ) => {
+    const report = buildLocalChurnReport(cust, pred, modelPerf?.model);
+    const cid = (cust.CustomerID || pred.customer_id || 'subscriber').replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (format === 'md') {
+      downloadReportFile(report.report_markdown, `churn_report_${cid}.md`, 'text/markdown');
+      showToast(`Downloaded Markdown report for ${cid}`);
+    } else if (format === 'json') {
+      downloadReportFile(JSON.stringify(report.report_json, null, 2), `churn_data_${cid}.json`, 'application/json');
+      showToast(`Downloaded JSON data report for ${cid}`);
+    } else {
+      downloadReportFile(report.report_csv || '', `churn_record_${cid}.csv`, 'text/csv');
+      showToast(`Downloaded CSV record for ${cid}`);
+    }
+  };
+
+  const handlePrintPdfDirect = (
+    cust: CustomerFeaturesInput,
+    pred: PredictionResult
+  ) => {
+    const report = buildLocalChurnReport(cust, pred, modelPerf?.model);
+    printOrSaveAsPdf(report, cust, pred);
+  };
+
+  const handleQuickCopy = async (
+    cust: CustomerFeaturesInput,
+    pred: PredictionResult
+  ) => {
+    const report = buildLocalChurnReport(cust, pred, modelPerf?.model);
+    const ok = await copyReportToClipboard(report.report_markdown);
+    if (ok) {
+      showToast('Copied report summary to clipboard!');
+    } else {
+      showToast('Failed to copy to clipboard.');
+    }
+  };
+
+  const handleOpenWatchlistReport = async (customerId: string) => {
+    setWatchlistLoadingId(customerId);
+    try {
+      const detail = await api.getCustomerDetail(customerId);
+      const profile = detail.profile || {};
+      const pred = detail.prediction;
+
+      const custFeatures: CustomerFeaturesInput = {
+        CustomerID: detail.customer_id,
+        Gender: (profile.Gender as any) || 'Male',
+        Age: Number(profile.Age) || 45,
+        Under30: (profile.Under30 as any) || 'No',
+        SeniorCitizen: (profile.SeniorCitizen as any) || 'No',
+        Married: (profile.Married as any) || 'No',
+        Dependents: (profile.Dependents as any) || 'No',
+        NumberofDependents: Number(profile.NumberofDependents) || 0,
+        ReferredaFriend: (profile.ReferredaFriend as any) || 'No',
+        Number_of_Referrals: Number(profile.Number_of_Referrals) || 0,
+        TenureinMonths: Number(profile.TenureinMonths) || 12,
+        Offer: profile.Offer || 'No Offer',
+        PhoneService: (profile.PhoneService as any) || 'Yes',
+        AvgMonthlyLongDistanceCharges: Number(profile.AvgMonthlyLongDistanceCharges) || 0,
+        MultipleLines: (profile.MultipleLines as any) || 'No',
+        InternetService: (profile.InternetService as any) || 'Yes',
+        InternetType: profile.InternetType || 'No Internet',
+        AvgMonthlyGBDownload: Number(profile.AvgMonthlyGBDownload) || 20,
+        OnlineSecurity: (profile.OnlineSecurity as any) || 'No',
+        OnlineBackup: (profile.OnlineBackup as any) || 'No',
+        DeviceProtectionPlan: (profile.DeviceProtectionPlan as any) || 'No',
+        PremiumTechSupport: (profile.PremiumTechSupport as any) || 'No',
+        StreamingTV: (profile.StreamingTV as any) || 'No',
+        StreamingMovies: (profile.StreamingMovies as any) || 'No',
+        StreamingMusic: (profile.StreamingMusic as any) || 'No',
+        UnlimitedData: (profile.UnlimitedData as any) || 'Yes',
+        Contract: (profile.Contract as any) || 'Month-to-Month',
+        PaperlessBilling: (profile.PaperlessBilling as any) || 'Yes',
+        PaymentMethod: (profile.PaymentMethod as any) || 'Bank Withdrawal',
+        MonthlyCharge: Number(profile.MonthlyCharge) || 50,
+      };
+
+      const predResult: PredictionResult = {
+        customer_id: detail.customer_id,
+        churn_probability: pred.churn_probability,
+        predicted_churn: pred.predicted_churn,
+        churn_label: (pred.churn_label as any) || (pred.predicted_churn === 1 ? 'Yes' : 'No'),
+        risk_category: (pred.risk_category as any) || 'High Risk',
+        threshold_used: modelPerf?.selected_threshold_metrics.threshold || 0.60,
+        retention_recommendations: pred.retention_recommendations || [],
+        feature_contributions: pred.feature_contributions || [],
+      };
+
+      handleOpenReportModal(custFeatures, predResult);
+    } catch (err: any) {
+      alert(`Could not fetch details for ${customerId}: ${err.message}`);
+    } finally {
+      setWatchlistLoadingId(null);
+    }
+  };
+
+  const handleDownloadBatchSummaryReport = () => {
+    if (!bulkResult) return;
+    const nowUtc = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC';
+    const highRiskList = bulkResult.predictions.filter((p) => p.risk_category === 'High Risk');
+
+    const rosterRows = highRiskList.slice(0, 30).map((p, idx) => {
+      const cid = p.customer_id || `Account #${idx + 1}`;
+      const prob = (p.churn_probability * 100).toFixed(1);
+      const action = p.retention_recommendations[0] || 'Standard Retention';
+      return `| ${idx + 1} | ${cid} | ${prob}% | **${p.risk_category}** | ${action} |`;
+    }).join('\n');
+
+    const md = [
+      '# 📊 BATCH CHURN RISK & PREDICTION AUDIT SUMMARY',
+      '',
+      `- **Report Generated:** ${nowUtc}`,
+      `- **Total Processed Records:** ${bulkResult.summary.total_customers}`,
+      `- **Predicted Churn Accounts:** ${bulkResult.summary.predicted_churn_count} (${bulkResult.summary.predicted_churn_rate_percent.toFixed(1)}%)`,
+      `- **Average Churn Probability:** ${(bulkResult.summary.average_churn_probability * 100).toFixed(1)}%`,
+      `- **High Risk Accounts:** ${bulkResult.summary.risk_distribution['High Risk'] || 0}`,
+      `- **Medium Risk Accounts:** ${bulkResult.summary.risk_distribution['Medium Risk'] || 0}`,
+      `- **Low Risk Accounts:** ${bulkResult.summary.risk_distribution['Low Risk'] || 0}`,
+      '',
+      '---',
+      '',
+      '## 🎯 HIGH-RISK SUBSCRIBER ROSTER (Top Scored Accounts)',
+      '| # | Subscriber ID | Probability | Risk Tier | Primary Recommended Action |',
+      '| :--- | :--- | :--- | :--- | :--- |',
+      rosterRows,
+    ].join('\n');
+
+    downloadReportFile(md, `batch_churn_summary_${Date.now()}.md`, 'text/markdown');
+    showToast('Downloaded Batch Churn Summary Report (.md)');  };
 
   const loadData = async () => {
     setPageLoading(true);
@@ -683,6 +844,7 @@ export const ChurnPrediction: React.FC = () => {
                   <th className="py-2.5 px-4 font-semibold">Monthly Charge</th>
                   <th className="py-2.5 px-4 font-semibold text-center">Predicted Probability</th>
                   <th className="py-2.5 px-4 font-semibold">Primary Retention Action</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Report</th>
                 </tr>
               </thead>
               <tbody>
@@ -702,6 +864,22 @@ export const ChurnPrediction: React.FC = () => {
                       </td>
                       <td className="px-4 text-[12px] text-secondary truncate max-w-xs">
                         {cust.retention_recommendations?.[0] || 'Offer annual contract incentive'}
+                      </td>
+                      <td className="px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenWatchlistReport(cust.customer_id)}
+                          disabled={watchlistLoadingId === cust.customer_id}
+                          className="h-7 px-2.5 rounded-md bg-surface-container-lowest border border-surface-variant hover:border-primary text-primary hover:bg-primary-fixed/20 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                          title="Generate LLM Churn Remediation Report with pre-prediction details & results"
+                        >
+                          {watchlistLoadingId === cust.customer_id ? (
+                            <span className="material-symbols-outlined text-[14px] animate-spin">progress_activity</span>
+                          ) : (
+                            <span className="material-symbols-outlined text-[14px]">smart_toy</span>
+                          )}
+                          <span>View Report</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -1400,6 +1578,89 @@ export const ChurnPrediction: React.FC = () => {
                       </div>
                     </div>
                   )}
+
+                  {/* Prediction & Customer Profile Audit Report */}
+                  <div className="bg-gradient-to-r from-primary/5 via-surface-container-lowest to-surface-container-low p-4 rounded-xl border border-primary/25 shadow-xs flex flex-col gap-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center shrink-0 shadow-xs">
+                          <span className="material-symbols-outlined text-[18px]">description</span>
+                        </div>
+                        <div>
+                          <h4 className="font-headline-sm font-bold text-on-surface text-[13px] flex items-center gap-2">
+                            <span>Customer Prediction &amp; Profile Audit Report</span>
+                            <span className="px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface text-[10px] font-bold">
+                              Full Configured Details Included
+                            </span>
+                          </h4>
+                          <p className="text-[11px] text-secondary mt-0.5">
+                            Download or print the complete audit report containing all configured pre-prediction attributes ({(singleResult.churn_probability * 100).toFixed(1)}% churn probability), decision threshold, TreeSHAP drivers, and recommendations.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenReportModal(singleForm, singleResult)}
+                        className="h-8 px-3.5 rounded-lg bg-primary hover:bg-[#a00010] text-on-primary font-semibold text-[11px] flex items-center gap-1.5 shadow-xs transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">visibility</span>
+                        <span>View Full Report</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handlePrintPdfDirect(singleForm, singleResult)}
+                        className="h-8 px-3 rounded-lg border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-high text-on-surface text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                        title="Print or Save as PDF"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">print</span>
+                        <span>Print / Save as PDF</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuickDownload(singleForm, singleResult, 'md')}
+                        className="h-8 px-3 rounded-lg border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-high text-on-surface text-[11px] font-medium flex items-center gap-1.5 transition-colors"
+                        title="Download Markdown report file"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">download</span>
+                        <span>Download .MD</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuickDownload(singleForm, singleResult, 'json')}
+                        className="h-8 px-3 rounded-lg border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-high text-on-surface text-[11px] font-medium flex items-center gap-1.5 transition-colors"
+                        title="Download structured JSON report data"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">data_object</span>
+                        <span>Download .JSON</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuickDownload(singleForm, singleResult, 'csv')}
+                        className="h-8 px-3 rounded-lg border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-high text-on-surface text-[11px] font-medium flex items-center gap-1.5 transition-colors"
+                        title="Download CSV record"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">grid_on</span>
+                        <span>Download .CSV</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuickCopy(singleForm, singleResult)}
+                        className="h-8 px-3 rounded-lg border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-high text-on-surface text-[11px] font-medium flex items-center gap-1.5 transition-colors"
+                        title="Copy report summary to clipboard"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">content_copy</span>
+                        <span>Copy Summary</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1415,6 +1676,34 @@ export const ChurnPrediction: React.FC = () => {
                     className="h-9 px-4 rounded-lg border border-surface-variant text-[12px] font-medium text-on-surface hover:bg-surface-container-low transition-colors"
                   >
                     Close
+                  </button>
+                  <button
+                    type="button"
+                    disabled={singleLoading}
+                    onClick={async (e) => {
+                      e.preventDefault();
+                      if (!validateForm()) return;
+                      setSingleLoading(true);
+                      setSingleError(null);
+                      try {
+                        const res = await api.predictSingle(singleForm);
+                        setSingleResult(res);
+                        handleOpenReportModal(singleForm, res);
+                      } catch (err: any) {
+                        setSingleError(err.message || 'Single prediction request failed.');
+                      } finally {
+                        setSingleLoading(false);
+                      }
+                    }}
+                    className="h-9 px-3.5 rounded-lg border border-primary/40 bg-primary/5 hover:bg-primary/10 text-primary font-semibold text-[12px] flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    title="Predict churn and immediately open the LLM Remediation Report"
+                  >
+                    {singleLoading ? (
+                      <span className="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
+                    ) : (
+                      <span className="material-symbols-outlined text-[16px]">smart_toy</span>
+                    )}
+                    <span>Predict &amp; Generate Report</span>
                   </button>
                   <button
                     type="submit"
@@ -1521,14 +1810,25 @@ export const ChurnPrediction: React.FC = () => {
                       <span className="material-symbols-outlined text-emerald-700 text-[20px]">check_circle</span>
                       <span className="font-bold text-[13px] text-on-surface">Batch Processing Completed</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={downloadBulkResultsAsCsv}
-                      className="h-7 px-3 rounded-md bg-primary hover:bg-[#a00010] text-on-primary text-[11px] font-semibold flex items-center gap-1 shadow-xs"
-                    >
-                      <span className="material-symbols-outlined text-[14px]">download</span>
-                      Download Predictions CSV
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleDownloadBatchSummaryReport}
+                        className="h-7 px-3 rounded-md bg-surface-container-lowest border border-surface-variant hover:bg-surface-container-high text-on-surface text-[11px] font-semibold flex items-center gap-1 shadow-xs transition-colors"
+                        title="Download Markdown summary of batch inference formatted for LLM portfolio strategy"
+                      >
+                        <span className="material-symbols-outlined text-[14px] text-primary">smart_toy</span>
+                        <span>Download Batch Summary (.md)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={downloadBulkResultsAsCsv}
+                        className="h-7 px-3 rounded-md bg-primary hover:bg-[#a00010] text-on-primary text-[11px] font-semibold flex items-center gap-1 shadow-xs"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">download</span>
+                        <span>Download Predictions CSV</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Summary Metric Cards */}
@@ -1645,6 +1945,24 @@ export const ChurnPrediction: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+      {/* Toast Notification Banner */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 bg-neutral-900 text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 border border-white/10 text-[13px] font-medium">
+          <span className="material-symbols-outlined text-[18px] text-emerald-400">check_circle</span>
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* LLM Remediation & Churn Diagnostic Report Modal */}
+      {reportCustomer && reportPrediction && (
+        <ReportModal
+          isOpen={isReportModalOpen}
+          onClose={() => setIsReportModalOpen(false)}
+          customer={reportCustomer}
+          prediction={reportPrediction}
+          modelName="XGBoost Classifier"
+        />
       )}
     </div>
   );
