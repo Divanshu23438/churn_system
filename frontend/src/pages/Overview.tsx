@@ -144,10 +144,10 @@ export const Overview: React.FC = () => {
           </div>
         </div>
 
-        {/* Card 3: Revenue at Risk */}
+        {/* Card 3: Revenue Exposure */}
         <div className="bg-surface-container-lowest border border-surface-variant rounded-lg p-space-lg flex flex-col justify-between gap-space-md">
           <div className="flex items-center justify-between">
-            <span className="font-label-md text-label-md text-secondary">High-Risk Monthly Revenue</span>
+            <span className="font-label-md text-label-md text-secondary">High-Risk Monthly Exposure</span>
             <span className="material-symbols-outlined text-[18px] text-primary">currency_rupee</span>
           </div>
           <div className="flex flex-col gap-space-xs">
@@ -155,7 +155,7 @@ export const Overview: React.FC = () => {
               ₹{revAtRisk}K /mo
             </span>
             <span className="font-label-sm text-label-sm text-secondary">
-              Across {highRiskCount.toLocaleString('en-IN')} high-risk accounts
+              Active monthly charges across {highRiskCount.toLocaleString('en-IN')} accounts (p ≥ 0.60); billing exposure, not guaranteed loss.
             </span>
           </div>
         </div>
@@ -346,7 +346,7 @@ export const Overview: React.FC = () => {
                   <th className="px-4 py-2.5 font-semibold">Monthly Charge</th>
                   <th className="px-4 py-2.5 font-semibold text-center">Churn Probability</th>
                   <th className="px-4 py-2.5 font-semibold">Prescribed Retention Action</th>
-                  <th className="px-4 py-2.5 font-semibold text-right">Dispatch</th>
+                  <th className="px-4 py-2.5 font-semibold text-right">Retention Action (Simulated)</th>
                 </tr>
               </thead>
               <tbody>
@@ -378,16 +378,20 @@ export const Overview: React.FC = () => {
                       </td>
                       <td className="px-4 text-right">
                         {isDispatched ? (
-                          <span className="text-[11px] font-bold text-emerald-700 inline-flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px]">check</span>
-                            Dispatched
+                          <span
+                            className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 inline-flex items-center gap-1"
+                            title="In-memory client demonstration; no external telecom dispatch occurred."
+                          >
+                            <span className="material-symbols-outlined text-[13px]">check</span>
+                            Simulated (In-Memory)
                           </span>
                         ) : (
                           <button
                             onClick={() => handleTriggerOffer(customer.customer_id)}
                             className="h-7 px-3 rounded border border-primary text-primary hover:bg-primary hover:text-on-primary text-[11px] font-semibold transition-colors"
+                            title="Simulate dispatching this retention offer locally"
                           >
-                            Trigger Offer
+                            Simulate Offer
                           </button>
                         )}
                       </td>
@@ -397,6 +401,9 @@ export const Overview: React.FC = () => {
               </tbody>
             </table>
           )}
+        </div>
+        <div className="px-space-lg py-2 bg-surface-container-low border-t border-surface-variant text-[11px] text-secondary">
+          * Action buttons demonstrate local client-side retention workflow simulation only; no external SMS, email, or telecom API dispatch is triggered.
         </div>
       </div>
     </div>

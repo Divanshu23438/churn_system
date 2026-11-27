@@ -162,7 +162,7 @@ export const RiskAnalysis: React.FC = () => {
         {/* KPI 3 */}
         <div className="bg-surface-container-lowest border border-surface-variant rounded-lg p-space-lg flex flex-col justify-between">
           <div className="flex items-start justify-between">
-            <span className="text-secondary font-label-md font-medium">At-Risk Monthly Revenue</span>
+            <span className="text-secondary font-label-md font-medium">High-Risk Monthly Exposure</span>
             <div className="w-8 h-8 rounded bg-primary/10 flex items-center justify-center">
               <span className="material-symbols-outlined text-primary text-[18px]">currency_rupee</span>
             </div>
@@ -172,7 +172,7 @@ export const RiskAnalysis: React.FC = () => {
               ₹{highRev}K /mo
             </div>
             <div className="flex items-center gap-1.5 mt-1 text-body-sm">
-              <span className="text-secondary font-label-sm">Direct revenue exposure</span>
+              <span className="text-secondary font-label-sm">Monthly billing exposure across accounts with p ≥ 0.60</span>
             </div>
           </div>
         </div>
@@ -277,7 +277,7 @@ export const RiskAnalysis: React.FC = () => {
                   <span className="font-bold text-primary">{highTier?.actual_churn_rate_percent.toFixed(1)}%</span>
                 </div>
                 <div>
-                  <span className="text-secondary block">Monthly Rev:</span>
+                  <span className="text-secondary block">Monthly Exposure:</span>
                   <span className="font-bold text-on-surface">₹{highTier?.monthly_revenue ? (highTier.monthly_revenue / 1000).toFixed(1) : 0}k</span>
                 </div>
               </div>
@@ -304,7 +304,7 @@ export const RiskAnalysis: React.FC = () => {
                   <span className="font-bold text-amber-700">{medTier?.actual_churn_rate_percent.toFixed(1)}%</span>
                 </div>
                 <div>
-                  <span className="text-secondary block">Monthly Rev:</span>
+                  <span className="text-secondary block">Monthly Exposure:</span>
                   <span className="font-bold text-on-surface">₹{medTier?.monthly_revenue ? (medTier.monthly_revenue / 1000).toFixed(1) : 0}k</span>
                 </div>
               </div>
@@ -331,7 +331,7 @@ export const RiskAnalysis: React.FC = () => {
                   <span className="font-bold text-emerald-700">{lowTier?.actual_churn_rate_percent.toFixed(1)}%</span>
                 </div>
                 <div>
-                  <span className="text-secondary block">Monthly Rev:</span>
+                  <span className="text-secondary block">Monthly Exposure:</span>
                   <span className="font-bold text-on-surface">₹{lowTier?.monthly_revenue ? (lowTier.monthly_revenue / 1000).toFixed(1) : 0}k</span>
                 </div>
               </div>
@@ -361,7 +361,7 @@ export const RiskAnalysis: React.FC = () => {
                   <th className="px-4 py-2.5 font-semibold">Customer ID</th>
                   <th className="px-4 py-2.5 font-semibold">Contract</th>
                   <th className="px-4 py-2.5 font-semibold">Tenure</th>
-                  <th className="px-4 py-2.5 font-semibold">Monthly Charge</th>
+                  <th className="px-4 py-2.5 font-semibold">Monthly Charge Exposure (₹)</th>
                   <th className="px-4 py-2.5 font-semibold text-center">Predicted Probability</th>
                   <th className="px-4 py-2.5 font-semibold">Action</th>
                 </tr>

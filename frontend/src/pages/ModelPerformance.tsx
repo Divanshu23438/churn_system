@@ -256,7 +256,7 @@ export const ModelPerformance: React.FC = () => {
             </div>
 
             <div className="w-full relative h-64 bg-surface-container-low rounded-lg p-3 overflow-hidden">
-              <svg className="w-full h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 540 220">
+              <svg className="w-full h-full" preserveAspectRatio="xMidYMid meet" viewBox="0 0 540 220">
                 {/* Guidelines */}
                 <line stroke="currentColor" className="text-surface-variant" strokeDasharray="2,2" strokeWidth="1" x1="40" x2="520" y1="20" y2="20" />
                 <line stroke="currentColor" className="text-surface-variant" strokeDasharray="2,2" strokeWidth="1" x1="40" x2="520" y1="65" y2="65" />
@@ -281,9 +281,31 @@ export const ModelPerformance: React.FC = () => {
 
                 {/* Operating Point */}
                 <circle cx="140" cy="28" fill="#B31B1B" r="5" stroke="#FAF5EE" strokeWidth="2" />
-                <text className="font-label-sm text-[10px] font-bold fill-primary" x="150" y="26">
-                  Threshold = {metrics.threshold} (Precision {(metrics.precision * 100).toFixed(0)}%, Recall {(metrics.recall * 100).toFixed(0)}%)
-                </text>
+
+                {/* Connector line from operating point to callout badge below curve */}
+                <line stroke="#B31B1B" strokeDasharray="2,2" strokeWidth="1" x1="140" x2="140" y1="34" y2="52" />
+
+                {/* Callout Badge below curve */}
+                <g transform="translate(140, 52)">
+                  <rect
+                    x="0"
+                    y="0"
+                    width="280"
+                    height="22"
+                    rx="4"
+                    fill="#FAF5EE"
+                    stroke="#B31B1B"
+                    strokeWidth="1"
+                    className="dark:fill-[#2d1b1e]"
+                  />
+                  <text
+                    className="font-label-sm text-[10px] font-bold fill-primary"
+                    x="8"
+                    y="15"
+                  >
+                    Threshold = {metrics.threshold} (Precision {(metrics.precision * 100).toFixed(0)}%, Recall {(metrics.recall * 100).toFixed(0)}%)
+                  </text>
+                </g>
 
                 {/* Axis Labels */}
                 <text className="font-label-sm text-[10px] fill-secondary" x="10" y="24">1.0</text>

@@ -44,6 +44,32 @@ def predict_bulk_json(
     return predictor.predict_bulk(payload.customers)
 
 
+ALLOWED_CATEGORICAL_VALUES = {
+    "Gender": {"Female", "Male"},
+    "Under30": {"No", "Yes"},
+    "SeniorCitizen": {"No", "Yes"},
+    "Married": {"No", "Yes"},
+    "Dependents": {"No", "Yes"},
+    "ReferredaFriend": {"No", "Yes"},
+    "Offer": {"No Offer", "Offer A", "Offer B", "Offer C", "Offer D", "Offer E"},
+    "PhoneService": {"No", "Yes"},
+    "MultipleLines": {"No", "Yes"},
+    "InternetService": {"No", "Yes"},
+    "InternetType": {"Cable", "DSL", "Fiber Optic", "No Internet"},
+    "OnlineSecurity": {"No", "Yes"},
+    "OnlineBackup": {"No", "Yes"},
+    "DeviceProtectionPlan": {"No", "Yes"},
+    "PremiumTechSupport": {"No", "Yes"},
+    "StreamingTV": {"No", "Yes"},
+    "StreamingMovies": {"No", "Yes"},
+    "StreamingMusic": {"No", "Yes"},
+    "UnlimitedData": {"No", "Yes"},
+    "Contract": {"Month-to-Month", "One Year", "Two Year"},
+    "PaperlessBilling": {"No", "Yes"},
+    "PaymentMethod": {"Bank Withdrawal", "Credit Card", "Mailed Check"},
+}
+
+
 @router.post(
     "/bulk-csv",
     response_model=BulkPredictionResponse,
@@ -87,6 +113,27 @@ async def predict_bulk_csv(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail="CSV exceeds maximum batch limit of 10,000 rows per request.",
         )
+
+    # Validate categorical column values while preserving valid missing-value handling
+    for col, allowed in ALLOWED_CATEGORICAL_VALUES.items():
+        if col in df.columns:
+            non_null = df[col].dropna()
+            # Normalize strings for comparison
+            normalized = non_null.apply(lambda v: str(v).strip() if pd.notna(v) else v)
+            if col == "Offer":
+                normalized = normalized.replace("", "No Offer")
+                normalized = normalized.apply(lambda v: "No Offer" if str(v).lower() == "none" else v)
+            elif col == "InternetType":
+                normalized = normalized.replace("", "No Internet")
+                normalized = normalized.apply(lambda v: "No Internet" if str(v).lower() == "none" else v)
+
+            invalid = normalized[~normalized.isin(allowed)]
+            if not invalid.empty:
+                bad_samples = sorted(list(set(invalid.unique().tolist())))[:5]
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid value(s) {bad_samples} in categorical column '{col}'. Allowed values: {sorted(allowed)}",
+                )
 
     try:
         return predictor.predict_dataframe(df)

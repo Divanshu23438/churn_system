@@ -13,6 +13,7 @@ export const Layout: React.FC = () => {
     return window.innerWidth < 1024;
   });
 
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCircle, setSelectedCircle] = useState('Pan-India');
   const [isCircleMenuOpen, setIsCircleMenuOpen] = useState(false);
@@ -58,11 +59,14 @@ export const Layout: React.FC = () => {
     localStorage.setItem('teleguard_sidebar_collapsed', String(isCollapsed));
   }, [isCollapsed]);
 
-  // Auto-collapse on smaller viewports
+  // Auto-collapse and responsive layout tracking
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth < 1024) {
         setIsCollapsed(true);
+      }
+      if (window.innerWidth >= 768) {
+        setIsMobileOpen(false);
       }
     };
     window.addEventListener('resize', handleResize);
@@ -70,7 +74,11 @@ export const Layout: React.FC = () => {
   }, []);
 
   const toggleSidebar = () => {
-    setIsCollapsed((prev) => !prev);
+    if (window.innerWidth < 768) {
+      setIsMobileOpen((prev) => !prev);
+    } else {
+      setIsCollapsed((prev) => !prev);
+    }
   };
 
   const toggleTheme = () => {
@@ -104,28 +112,41 @@ export const Layout: React.FC = () => {
     'Hyderabad & AP',
   ];
 
-  const sidebarWidthClass = isCollapsed ? 'w-[72px]' : 'w-64';
-  const headerLeftStyle = { left: isCollapsed ? '72px' : '256px' };
-  const mainPaddingStyle = { paddingLeft: isCollapsed ? '72px' : '256px' };
+  const sidebarWidthClass = isCollapsed ? 'md:w-[72px]' : 'md:w-64';
+  const headerLeftClass = isCollapsed ? 'md:left-[72px]' : 'md:left-64';
+  const mainPaddingClass = isCollapsed ? 'md:pl-[72px]' : 'md:pl-64';
 
   return (
     <div className="min-h-screen bg-surface font-body-md text-body-md text-on-surface">
-      {/* SIDEBAR NAVIGATION RAIL */}
+      {/* Mobile Drawer Backdrop */}
+      {isMobileOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 md:hidden backdrop-blur-xs transition-opacity"
+          onClick={() => setIsMobileOpen(false)}
+          aria-label="Close navigation overlay"
+        />
+      )}
+
+      {/* SIDEBAR NAVIGATION (Desktop Rail/Expanded + Mobile Off-Canvas Drawer) */}
       <aside
-        className={`fixed left-0 top-0 h-full ${sidebarWidthClass} bg-surface-container-lowest border-r border-surface-variant z-50 flex flex-col justify-between transition-all duration-300 ease-in-out select-none shadow-xs`}
+        className={`fixed left-0 top-0 h-full bg-surface-container-lowest border-r border-surface-variant z-50 flex flex-col justify-between transition-all duration-300 ease-in-out select-none shadow-xs ${
+          isMobileOpen
+            ? 'w-64 translate-x-0 shadow-2xl'
+            : `-translate-x-full md:translate-x-0 ${sidebarWidthClass}`
+        }`}
       >
         <div className="flex flex-col">
           {/* Brand Header */}
           <div
             className={`h-16 flex items-center border-b border-surface-variant transition-all duration-300 ${
-              isCollapsed ? 'justify-center px-2' : 'justify-between px-space-lg'
+              isCollapsed && !isMobileOpen ? 'md:justify-center px-2' : 'justify-between px-space-lg'
             }`}
           >
             <div className="flex items-center gap-space-md overflow-hidden">
               <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0 shadow-sm">
                 <span className="material-symbols-outlined text-on-primary text-[20px]">waves</span>
               </div>
-              {!isCollapsed && (
+              {(!isCollapsed || isMobileOpen) && (
                 <div className="flex flex-col transition-opacity duration-200">
                   <span className="font-headline-sm text-headline-sm text-on-surface leading-none font-bold tracking-tight">
                     TeleGuard
@@ -137,15 +158,17 @@ export const Layout: React.FC = () => {
               )}
             </div>
 
-            {/* Sidebar toggle button (visible when expanded) */}
-            {!isCollapsed && (
+            {/* Sidebar toggle button (visible when expanded or on mobile) */}
+            {(!isCollapsed || isMobileOpen) && (
               <button
                 onClick={toggleSidebar}
-                title="Collapse Navigation (Rail Mode)"
-                aria-label="Collapse Navigation"
+                title="Close Navigation"
+                aria-label="Close Navigation"
                 className="w-7 h-7 rounded hover:bg-surface-container flex items-center justify-center text-secondary hover:text-on-surface transition-colors"
               >
-                <span className="material-symbols-outlined text-[18px]">menu_open</span>
+                <span className="material-symbols-outlined text-[18px]">
+                  {isMobileOpen ? 'close' : 'menu_open'}
+                </span>
               </button>
             )}
           </div>
@@ -162,8 +185,13 @@ export const Layout: React.FC = () => {
                 <div key={item.path} className="relative group">
                   <NavLink
                     to={item.path}
+                    onClick={() => {
+                      if (window.innerWidth < 768) {
+                        setIsMobileOpen(false);
+                      }
+                    }}
                     className={`flex items-center rounded-lg transition-all text-[13px] ${
-                      isCollapsed
+                      isCollapsed && !isMobileOpen
                         ? 'justify-center w-full py-2.5 px-0'
                         : 'gap-3 px-3.5 py-2'
                     } ${
@@ -179,11 +207,11 @@ export const Layout: React.FC = () => {
                     >
                       {item.icon}
                     </span>
-                    {!isCollapsed && <span className="truncate">{item.label}</span>}
+                    {(!isCollapsed || isMobileOpen) && <span className="truncate">{item.label}</span>}
                   </NavLink>
 
                   {/* Floating Tooltip in Collapsed State */}
-                  {isCollapsed && (
+                  {isCollapsed && !isMobileOpen && (
                     <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1 bg-neutral-900 text-white text-[12px] font-medium rounded shadow-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
                       {item.label}
                     </div>
@@ -196,7 +224,7 @@ export const Layout: React.FC = () => {
 
         {/* Bottom Status & Engine Metadata */}
         <div className="p-3 border-t border-surface-variant">
-          {isCollapsed ? (
+          {isCollapsed && !isMobileOpen ? (
             <div className="relative group flex justify-center py-2">
               <button
                 onClick={toggleSidebar}
@@ -225,27 +253,26 @@ export const Layout: React.FC = () => {
 
       {/* TOP HEADER */}
       <header
-        style={headerLeftStyle}
-        className="fixed top-0 right-0 h-16 bg-surface-container-lowest border-b border-surface-variant z-40 px-6 flex items-center justify-between gap-4 transition-all duration-300 ease-in-out"
+        className={`fixed top-0 right-0 left-0 ${headerLeftClass} h-16 bg-surface-container-lowest border-b border-surface-variant z-40 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 transition-all duration-300 ease-in-out`}
       >
         {/* Left Section: Sidebar Toggle & Breadcrumb */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <button
             onClick={toggleSidebar}
-            title={isCollapsed ? 'Expand Navigation Sidebar' : 'Collapse Navigation Sidebar'}
+            title={isMobileOpen ? 'Close Menu' : isCollapsed ? 'Expand Navigation Sidebar' : 'Collapse Navigation Sidebar'}
             aria-label="Toggle Sidebar"
             className="w-8 h-8 rounded-lg border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-low flex items-center justify-center text-secondary hover:text-on-surface transition-colors"
           >
             <span className="material-symbols-outlined text-[18px]">
-              {isCollapsed ? 'menu' : 'menu_open'}
+              {isMobileOpen ? 'close' : isCollapsed ? 'menu' : 'menu_open'}
             </span>
           </button>
 
-          <div className="hidden sm:flex items-center gap-2">
-            <span className="text-[12px] font-semibold text-secondary uppercase tracking-wider">
+          <div className="hidden sm:flex items-center gap-1.5 sm:gap-2">
+            <span className="text-[12px] font-semibold text-secondary uppercase tracking-wider hidden lg:inline">
               TeleGuard NOC
             </span>
-            <span className="text-secondary text-sm">/</span>
+            <span className="text-secondary text-sm hidden lg:inline">/</span>
             <span className="text-[13px] font-semibold text-on-surface">
               {navItems.find((item) =>
                 item.path === '/'
@@ -257,23 +284,23 @@ export const Layout: React.FC = () => {
         </div>
 
         {/* Right Section: Global Search, Filters, Dark Mode & Profile */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Global Search Input */}
-          <form onSubmit={handleSearchSubmit} className="relative w-56 sm:w-72">
-            <span className="material-symbols-outlined text-[18px] text-secondary absolute left-3 top-1/2 -translate-y-1/2">
+          <form onSubmit={handleSearchSubmit} className="relative w-28 xs:w-36 sm:w-44 md:w-48 lg:w-64">
+            <span className="material-symbols-outlined text-[16px] sm:text-[18px] text-secondary absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2">
               search
             </span>
             <input
-              className="w-full h-9 pl-9 pr-3 rounded-lg bg-surface-container-lowest border border-surface-variant font-body-md text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary transition-colors text-[13px]"
-              placeholder="Search customer ID..."
+              className="w-full h-8 sm:h-9 pl-7 sm:pl-9 pr-2 sm:pr-3 rounded-lg bg-surface-container-lowest border border-surface-variant font-body-md text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary transition-colors text-[12px] sm:text-[13px]"
+              placeholder="Search ID..."
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </form>
 
-          {/* Circle / Region Selector */}
-          <div className="relative hidden md:block">
+          {/* Circle / Region Selector (Hidden on Mobile/Tablet to prioritize core controls) */}
+          <div className="relative hidden lg:block">
             <button
               className="h-9 px-3 rounded-lg bg-surface-container-lowest border border-surface-variant flex items-center gap-1.5 font-label-md text-[12px] text-on-surface hover:bg-surface-container-low transition-colors"
               type="button"
@@ -318,7 +345,7 @@ export const Layout: React.FC = () => {
                 ? 'Verifying FastAPI connection...'
                 : 'FastAPI Offline - Click to Retry'
             }
-            className={`h-9 px-3 rounded-lg border flex items-center gap-2 font-label-md text-[12px] transition-colors ${
+            className={`h-8 sm:h-9 px-2 sm:px-3 rounded-lg border flex items-center gap-1.5 sm:gap-2 font-label-md text-[11px] sm:text-[12px] transition-colors shrink-0 ${
               healthStatus === 'connected'
                 ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
                 : healthStatus === 'checking'
@@ -335,28 +362,28 @@ export const Layout: React.FC = () => {
                   : 'bg-red-600'
               }`}
             />
-            <span className="font-semibold hidden sm:inline">
+            <span className="font-semibold hidden lg:inline">
               {healthStatus === 'connected' ? 'Connected' : healthStatus === 'checking' ? 'Checking' : 'Disconnected'}
             </span>
           </button>
 
           {/* Theme Toggle Button */}
-          <div className="flex items-center gap-1.5 p-0.5 rounded-full bg-surface-container-low border border-surface-variant">
+          <div className="flex items-center gap-1 p-0.5 rounded-full bg-surface-container-low border border-surface-variant shrink-0">
             <button
               aria-label="Toggle Dark/Light Mode"
-              className="relative flex items-center justify-between w-14 h-7 px-1.5 rounded-full bg-surface-container-highest transition-colors cursor-pointer focus:outline-none"
+              className="relative flex items-center justify-between w-12 sm:w-14 h-7 px-1 sm:px-1.5 rounded-full bg-surface-container-highest transition-colors cursor-pointer focus:outline-none"
               onClick={toggleTheme}
               type="button"
             >
               <span
-                className={`material-symbols-outlined text-[16px] z-10 transition-opacity ${
+                className={`material-symbols-outlined text-[14px] sm:text-[16px] z-10 transition-opacity ${
                   isDark ? 'text-secondary opacity-40' : 'text-on-surface'
                 }`}
               >
                 light_mode
               </span>
               <span
-                className={`material-symbols-outlined text-[15px] z-10 transition-opacity ${
+                className={`material-symbols-outlined text-[13px] sm:text-[15px] z-10 transition-opacity ${
                   isDark ? 'text-on-surface' : 'text-secondary opacity-40'
                 }`}
               >
@@ -364,25 +391,24 @@ export const Layout: React.FC = () => {
               </span>
               <span
                 className={`theme-toggle-knob absolute left-1 top-1 w-5 h-5 rounded-full bg-surface-container-lowest shadow-sm transition-transform duration-200 ease-out ${
-                  isDark ? 'translate-x-7' : 'translate-x-0'
+                  isDark ? 'translate-x-5 sm:translate-x-7' : 'translate-x-0'
                 }`}
               />
             </button>
           </div>
 
           {/* Profile Badge */}
-          <div className="flex items-center gap-2 pl-2 border-l border-surface-variant">
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-[13px]">
-              <span className="material-symbols-outlined text-[18px]">person</span>
+          <div className="flex items-center pl-1 sm:pl-2 border-l border-surface-variant shrink-0">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-[12px] sm:text-[13px]">
+              <span className="material-symbols-outlined text-[16px] sm:text-[18px]">person</span>
             </div>
           </div>
         </div>
       </header>
 
-      {/* MAIN VIEWPORT WITH FLUID PADDING */}
+      {/* MAIN VIEWPORT WITH RESPONSIVE PADDING */}
       <main
-        style={mainPaddingStyle}
-        className="relative pt-16 bg-surface min-h-screen w-full px-6 py-6 transition-all duration-300 ease-in-out"
+        className={`relative pt-16 bg-surface min-h-screen w-full px-3 sm:px-6 py-6 transition-all duration-300 ease-in-out ${mainPaddingClass}`}
       >
         <Outlet />
       </main>

@@ -113,12 +113,12 @@ export const RetentionRecommendations: React.FC = () => {
           </div>
         </div>
 
-        {/* KPI 2: Monthly Revenue Addressed */}
+        {/* KPI 2: Combined At-Risk Exposure (High + Med) */}
         <div className="p-space-lg rounded-lg bg-surface-container-lowest border border-surface-variant flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm text-label-sm text-secondary uppercase tracking-wider">
-                Monthly Revenue Addressed
+                Combined At-Risk Exposure (High + Med)
               </span>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="font-metric-xl text-metric-xl text-primary tracking-tight font-bold">
@@ -131,7 +131,7 @@ export const RetentionRecommendations: React.FC = () => {
             </div>
           </div>
           <div className="mt-space-md pt-space-sm border-t border-surface-variant text-[12px] text-secondary">
-            Across combined High &amp; Medium risk pools
+            Total monthly charges across {totalTargeted.toLocaleString('en-IN')} targeted accounts (High: ₹160.4K + Med: ₹61.2K)
           </div>
         </div>
 
@@ -263,7 +263,7 @@ export const RetentionRecommendations: React.FC = () => {
                   <th className="py-2.5 px-4 font-semibold">Internet</th>
                   <th className="py-2.5 px-4 font-semibold">Risk Score</th>
                   <th className="py-2.5 px-4 font-semibold">Prescribed Retention Action</th>
-                  <th className="py-2.5 px-4 font-semibold text-right">Dispatch</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Retention Action (Simulated)</th>
                 </tr>
               </thead>
               <tbody>
@@ -286,16 +286,20 @@ export const RetentionRecommendations: React.FC = () => {
                       </td>
                       <td className="px-4 text-right">
                         {isDone ? (
-                          <span className="px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold inline-flex items-center gap-1">
+                          <span
+                            className="px-2.5 py-1 rounded bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold inline-flex items-center gap-1"
+                            title="In-memory client demonstration; no external telecom dispatch occurred."
+                          >
                             <span className="material-symbols-outlined text-[14px]">check</span>
-                            Dispatched
+                            Simulated (In-Memory)
                           </span>
                         ) : (
                           <button
                             onClick={() => handleAction(cust.customer_id)}
                             className="h-7 px-3 rounded bg-primary hover:bg-[#a00010] text-on-primary text-[11px] font-semibold transition-colors"
+                            title="Simulate dispatching this retention offer locally"
                           >
-                            Send Incentive
+                            Simulate Incentive
                           </button>
                         )}
                       </td>
@@ -305,6 +309,9 @@ export const RetentionRecommendations: React.FC = () => {
               </tbody>
             </table>
           )}
+        </div>
+        <div className="px-4 py-2.5 bg-surface-container-low border-t border-surface-variant text-[11px] text-secondary">
+          * Action buttons demonstrate local client-side retention workflow simulation only; no external SMS, email, or telecom API dispatch is triggered.
         </div>
       </div>
     </div>
