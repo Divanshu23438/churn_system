@@ -1,0 +1,17 @@
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.coverage
+.coverage.*
+htmlcov
+.venv
+venv
+env
+*.log
+.git
+.vscode
+.idea
+docs
+tests
+README.md

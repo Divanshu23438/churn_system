@@ -499,3 +499,106 @@ def test_cors_options_preflight_allowed_vs_disallowed(client: TestClient) -> Non
         },
     )
     assert res_deny.headers.get("access-control-allow-origin") is None
+
+
+# ==============================================================================
+# 6. REVERSE PROXY TRUST & PRODUCTION SECURITY VALIDATION TESTS
+# ==============================================================================
+
+
+def test_proxy_trust_untrusted_peer_cannot_spoof_client_ip() -> None:
+    """An untrusted connecting peer cannot forge client IP via X-Forwarded-For."""
+    from starlette.datastructures import Headers
+    from app.routers.auth import get_client_ip
+
+    class DummyClient:
+        host = "198.51.100.99"  # Untrusted external peer IP
+
+    class DummyRequest:
+        client = DummyClient()
+        headers = Headers({"x-forwarded-for": "203.0.113.5"})
+
+    # Even though X-Forwarded-For is supplied, peer is not trusted, so peer IP must be returned
+    client_ip = get_client_ip(DummyRequest())
+    assert client_ip == "198.51.100.99"
+
+
+def test_proxy_trust_trusted_proxy_forwarded_client_ip_honored() -> None:
+    """A trusted reverse proxy (e.g. Nginx on 172.20.0.10) has its forwarded IP honored."""
+    from starlette.datastructures import Headers
+    from app.routers.auth import get_client_ip
+
+    class TrustedNginxClient:
+        host = "172.20.0.10"  # Pinned Nginx container IP in teleguard-network
+
+    class TrustedLocalClient:
+        host = "127.0.0.1"
+
+    req_nginx = type("Request", (), {
+        "client": TrustedNginxClient(),
+        "headers": Headers({"x-forwarded-for": "203.0.113.77, 172.20.0.10"}),
+    })()
+    assert get_client_ip(req_nginx) == "203.0.113.77"
+
+    req_local = type("Request", (), {
+        "client": TrustedLocalClient(),
+        "headers": Headers({"x-forwarded-for": "198.51.100.25"}),
+    })()
+    assert get_client_ip(req_local) == "198.51.100.25"
+
+
+def test_is_trusted_proxy_cidr_and_single_ip_matching() -> None:
+    """Validate CIDR subnet matching and single IP evaluation in is_trusted_proxy."""
+    from app.routers.auth import is_trusted_proxy
+
+    # Known trusted proxies in defaults
+    assert is_trusted_proxy("172.20.0.10") is True
+    assert is_trusted_proxy("172.20.0.99") is True  # In 172.20.0.0/24 subnet
+    assert is_trusted_proxy("127.0.0.1") is True
+    assert is_trusted_proxy("testclient") is True
+
+    # Untrusted IPs outside trusted CIDRs
+    assert is_trusted_proxy("198.51.100.25") is False
+    assert is_trusted_proxy("192.168.1.1") is False
+    assert is_trusted_proxy("10.0.0.1") is False
+    assert is_trusted_proxy("") is False
+
+
+def test_production_security_validation_rejects_weak_and_default_secrets() -> None:
+    """In production mode, settings validation must strictly reject weak, short, or placeholder secrets."""
+    import pytest
+    from app.config import Settings
+
+    # 1. Reject short key in production
+    with pytest.raises(ValueError, match="AUTH_SECRET_KEY must be a cryptographically secure key of at least 32 characters"):
+        Settings(ENVIRONMENT="production", AUTH_SECRET_KEY="short-key")
+
+    # 2. Reject key containing 'default'
+    with pytest.raises(ValueError, match="AUTH_SECRET_KEY must be a cryptographically secure key of at least 32 characters"):
+        Settings(ENVIRONMENT="production", AUTH_SECRET_KEY="teleguard-default-dev-secret-key-change-in-production-min32chars")
+
+    # 3. Reject default placeholder admin password
+    with pytest.raises(ValueError, match="default ADMIN_PASSWORD is not allowed"):
+        Settings(
+            ENVIRONMENT="production",
+            AUTH_SECRET_KEY="a" * 32,
+            ADMIN_PASSWORD="change-admin-password-in-production",
+        )
+
+    # 4. Reject default PostgreSQL password
+    with pytest.raises(ValueError, match="default POSTGRES_PASSWORD is not allowed"):
+        Settings(
+            ENVIRONMENT="production",
+            AUTH_SECRET_KEY="a" * 32,
+            ADMIN_PASSWORD="StrongAdminPassword2026!#",
+            POSTGRES_PASSWORD="teleguard_dev_password_change_in_prod",
+        )
+
+    # 5. Strong configuration must pass cleanly
+    valid_prod = Settings(
+        ENVIRONMENT="production",
+        AUTH_SECRET_KEY="x" * 40,
+        ADMIN_PASSWORD="StrongAdminPassword2026!#",
+        POSTGRES_PASSWORD="StrongPostgresPassword2026!#",
+    )
+    assert valid_prod.ENVIRONMENT == "production"

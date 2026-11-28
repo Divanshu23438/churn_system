@@ -1,0 +1,181 @@
+# ==============================================================================
+# TeleGuard Enterprise - Docker Compose Orchestration (Step 9B)
+# Multi-container staging architecture:
+# 1. nginx     - Dedicated ingress reverse proxy (public entrypoint)
+# 2. frontend  - React 19 + TypeScript + Vite SPA static service (internal)
+# 3. backend   - FastAPI + Uvicorn + XGBoost ML inference service (internal)
+# 4. postgres  - PostgreSQL 16 database (infrastructure only; app integration Step 9C)
+# 5. redis     - Redis 7 cache/session store (infrastructure only; app integration Step 9D)
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Reverse Proxy Gateway
+  # ----------------------------------------------------------------------------
+  nginx:
+    build:
+      context: ./deployment/nginx
+      dockerfile: Dockerfile
+    container_name: teleguard-nginx
+    restart: unless-stopped
+    ports:
+      - "${PORT:-80}:80"
+      # - "443:443" # Uncomment when TLS certificates are mounted
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      teleguard-network:
+        ipv4_address: 172.20.0.10
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/proxy-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # ----------------------------------------------------------------------------
+  # 2. Frontend React SPA Service (Internal Only)
+  # ----------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: teleguard-frontend
+    restart: unless-stopped
+    networks:
+      teleguard-network:
+        ipv4_address: 172.20.0.30
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # ----------------------------------------------------------------------------
+  # 3. Backend API & XGBoost ML Inference Service (Internal Only)
+  # ----------------------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: teleguard-backend
+    restart: unless-stopped
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+      - ENVIRONMENT=${ENVIRONMENT:-staging}
+      - APP_ENV=${APP_ENV:-staging}
+      - DEBUG=${DEBUG:-false}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:80}
+      - AUTH_ENABLED=${AUTH_ENABLED:-true}
+      - AUTH_SECRET_KEY=${AUTH_SECRET_KEY:-teleguard-staging-secret-key-min-32-characters-required-for-security}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-teleguard-staging-secret-key-min-32-characters-required-for-security}
+      - AUTH_ALGORITHM=${AUTH_ALGORITHM:-HS256}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-HS256}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-teleguard_admin_staging_pass123}
+      - RATE_LIMIT_LOGIN_ATTEMPTS=${RATE_LIMIT_LOGIN_ATTEMPTS:-5}
+      - RATE_LIMIT_LOGIN_WINDOW_SECONDS=${RATE_LIMIT_LOGIN_WINDOW_SECONDS:-60}
+      - RATE_LIMIT_LOCKOUT_SECONDS=${RATE_LIMIT_LOCKOUT_SECONDS:-300}
+      - CSV_MAX_SIZE_MB=${CSV_MAX_SIZE_MB:-10}
+      - MAX_UPLOAD_SIZE=${MAX_UPLOAD_SIZE:-10}
+      - CSV_MAX_ROWS=${CSV_MAX_ROWS:-10000}
+      - DEFAULT_THRESHOLD=0.60
+      - LOW_RISK_UPPER=0.30
+      - HIGH_RISK_LOWER=0.60
+      # Infrastructure URLs configured for Docker internal networking
+      # (Note: Application code integration occurs in Step 9C & Step 9D)
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-teleguard_user}:${POSTGRES_PASSWORD:-teleguard_dev_password_change_in_prod}@postgres:5432/${POSTGRES_DB:-teleguard_db}
+      - REDIS_URL=redis://redis:6379/0
+      - DATASET_PATH=/app/data/TelcoCustomerChurn.csv
+      - FORWARDED_ALLOW_IPS=172.20.0.10,127.0.0.1
+      - TRUSTED_PROXIES=172.20.0.10,172.20.0.0/24,127.0.0.1
+      - FRONTEND_API_URL=${FRONTEND_API_URL:-/api/v1}
+    # Infrastructure services (PostgreSQL and Redis) start alongside the backend,
+    # but backend startup does not block on their health since application integration
+    # is scheduled for Step 9C (PostgreSQL) and Step 9D (Redis).
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      teleguard-network:
+        ipv4_address: 172.20.0.20
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # ----------------------------------------------------------------------------
+  # 4. PostgreSQL Database (Infrastructure Service - App integration in Step 9C)
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: teleguard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-teleguard_db}
+      POSTGRES_USER: ${POSTGRES_USER:-teleguard_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-teleguard_dev_password_change_in_prod}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      teleguard-network:
+        ipv4_address: 172.20.0.40
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-teleguard_user} -d ${POSTGRES_DB:-teleguard_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ----------------------------------------------------------------------------
+  # 5. Redis Cache (Infrastructure Service - App integration in Step 9D)
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: teleguard-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "notice"]
+    volumes:
+      - redis_data:/data
+    networks:
+      teleguard-network:
+        ipv4_address: 172.20.0.50
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+# ------------------------------------------------------------------------------
+# Isolated Internal Network
+# Only Nginx exposes ports to the external host; all other services communicate internally
+# ------------------------------------------------------------------------------
+networks:
+  teleguard-network:
+    name: teleguard-network
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.20.0.0/24
+          gateway: 172.20.0.1
+
+# ------------------------------------------------------------------------------
+# Persistent Storage Volumes
+# NEVER run `docker compose down -v` routinely, as this destroys database data
+# ------------------------------------------------------------------------------
+volumes:
+  postgres_data:
+    name: teleguard_postgres_data
+  redis_data:
+    name: teleguard_redis_data

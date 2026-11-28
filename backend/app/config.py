@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any, List, Optional
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -26,7 +26,32 @@ class Settings(BaseSettings):
     # Server Runtime
     HOST: str = "0.0.0.0"
     PORT: int = 8000
-    ENVIRONMENT: str = "development"  # development, staging, production
+    ENVIRONMENT: str = Field(
+        default="development",
+        validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"),
+        description="Application environment: development, staging, production",
+    )
+    DEBUG: bool = False
+    LOG_LEVEL: str = "INFO"
+
+    # Infrastructure placeholders (to be integrated in Steps 9C & 9D)
+    DATABASE_URL: Optional[str] = None
+    POSTGRES_DB: Optional[str] = None
+    POSTGRES_USER: Optional[str] = None
+    POSTGRES_PASSWORD: Optional[str] = None
+    REDIS_URL: Optional[str] = None
+    FRONTEND_API_URL: Optional[str] = None
+
+    # Proxy Trust & Network Configuration (Least Privilege)
+    FORWARDED_ALLOW_IPS: str = "172.20.0.0/24,127.0.0.1"
+    TRUSTED_PROXIES: List[str] = [
+        "127.0.0.1",
+        "testclient",
+        "localhost",
+        "::1",
+        "172.20.0.0/24",
+        "172.20.0.10",
+    ]
 
     # CORS Configuration
     CORS_ORIGINS: List[str] = [
@@ -42,9 +67,14 @@ class Settings(BaseSettings):
     AUTH_ENABLED: bool = True
     AUTH_SECRET_KEY: str = Field(
         default="teleguard-default-dev-secret-key-change-in-production-min32chars",
+        validation_alias=AliasChoices("AUTH_SECRET_KEY", "JWT_SECRET_KEY"),
         description="HMAC/JWT secret key. Must be changed in production.",
     )
-    AUTH_ALGORITHM: str = "HS256"
+    AUTH_ALGORITHM: str = Field(
+        default="HS256",
+        validation_alias=AliasChoices("AUTH_ALGORITHM", "JWT_ALGORITHM"),
+        description="Cryptographic algorithm for JWT signing.",
+    )
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     ADMIN_USERNAME: str = "admin"
     ADMIN_PASSWORD: str = Field(
@@ -59,7 +89,11 @@ class Settings(BaseSettings):
     RATE_LIMIT_LOCKOUT_SECONDS: int = 300
 
     # CSV Upload Protection Limits
-    CSV_MAX_SIZE_MB: int = 10
+    CSV_MAX_SIZE_MB: int = Field(
+        default=10,
+        validation_alias=AliasChoices("CSV_MAX_SIZE_MB", "MAX_UPLOAD_SIZE"),
+        description="Maximum CSV upload size in megabytes.",
+    )
     CSV_MAX_ROWS: int = 10000
 
     # Model Defaults & Risk Segmentation
@@ -76,6 +110,10 @@ class Settings(BaseSettings):
     )
 
     # Artifact File Paths
+    DATASET_PATH: Optional[Path] = Field(
+        default=None,
+        description="Configurable filesystem path to the raw Telco customer churn CSV dataset.",
+    )
     PIPELINE_PATH: Path = ARTIFACTS_DIR / "churn_pipeline.joblib"
     PREPROCESSOR_PATH: Path = ARTIFACTS_DIR / "preprocessor.joblib"
     MODEL_PATH: Path = ARTIFACTS_DIR / "xgboost_model.joblib"
@@ -96,6 +134,19 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in v.split(",") if origin.strip()]
         return v
 
+    @field_validator("TRUSTED_PROXIES", mode="before")
+    @classmethod
+    def parse_trusted_proxies(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            v_trimmed = v.strip()
+            if v_trimmed.startswith("["):
+                try:
+                    return json.loads(v_trimmed)
+                except Exception:
+                    pass
+            return [p.strip() for p in v.split(",") if p.strip()]
+        return v
+
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
         if self.ENVIRONMENT.lower() == "production":
@@ -103,9 +154,13 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "In production environment, AUTH_SECRET_KEY must be a cryptographically secure key of at least 32 characters."
                 )
-            if self.ADMIN_PASSWORD == "admin123":
+            if self.ADMIN_PASSWORD in ("admin123", "change-admin-password-in-production", "admin", "password"):
                 raise ValueError(
                     "In production environment, default ADMIN_PASSWORD is not allowed. Set a strong ADMIN_PASSWORD in your environment."
+                )
+            if self.POSTGRES_PASSWORD in ("teleguard_dev_password_change_in_prod", "postgres", "password"):
+                raise ValueError(
+                    "In production environment, default POSTGRES_PASSWORD is not allowed. Set a strong POSTGRES_PASSWORD in your environment."
                 )
         return self
 
@@ -114,13 +169,24 @@ settings = Settings()
 
 # Primary and fallback raw dataset paths
 DATASET_CANDIDATES = (
-    PROJECT_ROOT / "TelcoCustomerChurn (1).csv",
+    PROJECT_ROOT / "data" / "TelcoCustomerChurn.csv",
+    BASE_DIR / "data" / "TelcoCustomerChurn.csv",
+    PROJECT_ROOT / "TelcoCustomerChurn.csv",
+    ARTIFACTS_DIR / "TelcoCustomerChurn.csv",
     PROJECT_ROOT / "archive (1)" / "TelcoCustomerChurn.csv",
+    PROJECT_ROOT / "TelcoCustomerChurn (1).csv",
+    BASE_DIR / "archive (1)" / "TelcoCustomerChurn.csv",
 )
 
 
 def resolve_dataset_path() -> Path:
-    """Return the first existing dataset CSV path in the workspace."""
+    """Return the configured or first existing dataset CSV path in the workspace."""
+    if settings.DATASET_PATH and settings.DATASET_PATH.is_file():
+        return settings.DATASET_PATH
+    import os
+    env_override = os.getenv("DATASET_PATH")
+    if env_override and Path(env_override).is_file():
+        return Path(env_override)
     for candidate in DATASET_CANDIDATES:
         if candidate.is_file():
             return candidate
@@ -132,10 +198,19 @@ def resolve_dataset_path() -> Path:
 HOST = settings.HOST
 PORT = settings.PORT
 ENVIRONMENT = settings.ENVIRONMENT
+APP_ENV = settings.ENVIRONMENT
+DEBUG = settings.DEBUG
+LOG_LEVEL = settings.LOG_LEVEL
+DATABASE_URL = settings.DATABASE_URL
+REDIS_URL = settings.REDIS_URL
+FORWARDED_ALLOW_IPS = settings.FORWARDED_ALLOW_IPS
+TRUSTED_PROXIES = settings.TRUSTED_PROXIES
 CORS_ORIGINS = settings.CORS_ORIGINS
 AUTH_ENABLED = settings.AUTH_ENABLED
 AUTH_SECRET_KEY = settings.AUTH_SECRET_KEY
+JWT_SECRET_KEY = settings.AUTH_SECRET_KEY
 AUTH_ALGORITHM = settings.AUTH_ALGORITHM
+JWT_ALGORITHM = settings.AUTH_ALGORITHM
 ACCESS_TOKEN_EXPIRE_MINUTES = settings.ACCESS_TOKEN_EXPIRE_MINUTES
 ADMIN_USERNAME = settings.ADMIN_USERNAME
 ADMIN_PASSWORD = settings.ADMIN_PASSWORD
@@ -154,3 +229,4 @@ MODEL_PATH = settings.MODEL_PATH
 METADATA_PATH = settings.METADATA_PATH
 EVALUATION_REPORT_PATH = settings.EVALUATION_REPORT_PATH
 DATASET_PREDICTIONS_PATH = settings.DATASET_PREDICTIONS_PATH
+DATASET_PATH = settings.DATASET_PATH

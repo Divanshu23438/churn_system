@@ -21,17 +21,52 @@ from app.auth import (
     revoke_token,
 )
 from app.config import settings
+import ipaddress
+from typing import List, Optional
 
 logger = logging.getLogger("teleguard.security")
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
 
+def is_trusted_proxy(peer_ip: str, trusted_list: Optional[List[str]] = None) -> bool:
+    """Check whether a connecting peer IP is a recognized, trusted reverse proxy."""
+    if not peer_ip:
+        return False
+    if peer_ip in ("testclient", "localhost"):
+        return True
+    proxies = trusted_list if trusted_list is not None else settings.TRUSTED_PROXIES
+    try:
+        peer = ipaddress.ip_address(peer_ip)
+        for entry in proxies:
+            entry_clean = entry.strip()
+            if not entry_clean:
+                continue
+            if entry_clean in ("testclient", "localhost"):
+                if peer_ip == entry_clean:
+                    return True
+                continue
+            try:
+                if "/" in entry_clean:
+                    if peer in ipaddress.ip_network(entry_clean, strict=False):
+                        return True
+                else:
+                    if peer == ipaddress.ip_address(entry_clean):
+                        return True
+            except ValueError:
+                continue
+    except ValueError:
+        pass
+    return False
+
+
 def get_client_ip(request: Request) -> str:
-    """Extract client IP address, respecting X-Forwarded-For when present."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "127.0.0.1"
+    """Extract client IP address, only honoring X-Forwarded-For if connecting peer is trusted."""
+    peer_ip = request.client.host if request.client else "127.0.0.1"
+    if is_trusted_proxy(peer_ip):
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return peer_ip
 
 
 @router.post(
