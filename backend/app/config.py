@@ -42,6 +42,16 @@ class Settings(BaseSettings):
     REDIS_URL: Optional[str] = None
     FRONTEND_API_URL: Optional[str] = None
 
+    @property
+    def sync_database_url(self) -> Optional[str]:
+        """Return synchronous database connection URL formatted with psycopg3 driver dialect."""
+        if not self.DATABASE_URL:
+            return None
+        url = self.DATABASE_URL.strip()
+        if url.startswith("postgresql://"):
+            return url.replace("postgresql://", "postgresql+psycopg://", 1)
+        return url
+
     # Proxy Trust & Network Configuration (Least Privilege)
     FORWARDED_ALLOW_IPS: str = "172.20.0.0/24,127.0.0.1"
     TRUSTED_PROXIES: List[str] = [
@@ -202,6 +212,7 @@ APP_ENV = settings.ENVIRONMENT
 DEBUG = settings.DEBUG
 LOG_LEVEL = settings.LOG_LEVEL
 DATABASE_URL = settings.DATABASE_URL
+SYNC_DATABASE_URL = settings.sync_database_url
 REDIS_URL = settings.REDIS_URL
 FORWARDED_ALLOW_IPS = settings.FORWARDED_ALLOW_IPS
 TRUSTED_PROXIES = settings.TRUSTED_PROXIES

@@ -81,10 +81,11 @@ def generate_churn_report_data(
     if prediction.feature_contributions:
         for fc in prediction.feature_contributions:
             sign = "+" if fc.contribution > 0 else ""
-            contrib_lines.append(f"| {fc.feature} | `{sign}{fc.contribution:.4f}` | **{fc.impact}** |")
+            val_str = str(fc.feature_value) if fc.feature_value is not None else "-"
+            contrib_lines.append(f"| {fc.feature} | {val_str} | `{sign}{fc.contribution:.4f}` | **{fc.impact}** |")
         shap_table = (
-            "| Feature Attribute | Contribution (Log-Odds) | Impact on Churn |\n"
-            "| :--- | :--- | :--- |\n"
+            "| Feature Attribute | Actual Customer Value | Contribution (Log-Odds) | Impact on Churn |\n"
+            "| :--- | :--- | :--- | :--- |\n"
             + "\n".join(contrib_lines)
         )
     else:

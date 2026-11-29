@@ -143,6 +143,42 @@ export function buildCsvReport(customer: CustomerFeaturesInput, prediction: Pred
   return `${headers.join(',')}\n${row.map(escapeCsv).join(',')}\n`;
 }
 
+export const FEATURE_DISPLAY_NAMES: Record<string, string> = {
+  Gender: 'Gender',
+  Age: 'Age',
+  Under30: 'Under 30',
+  SeniorCitizen: 'Senior Citizen',
+  Married: 'Partner / Married',
+  Dependents: 'Dependents',
+  NumberofDependents: 'Number of Dependents',
+  ReferredaFriend: 'Referred a Friend',
+  Number_of_Referrals: 'Number of Referrals',
+  TenureinMonths: 'Tenure in Months',
+  Offer: 'Promotional Offer',
+  PhoneService: 'Phone Service',
+  AvgMonthlyLongDistanceCharges: 'Avg Long Distance Charges',
+  MultipleLines: 'Multiple Lines',
+  InternetService: 'Internet Service',
+  InternetType: 'Internet Type',
+  AvgMonthlyGBDownload: 'Avg Monthly GB Download',
+  OnlineSecurity: 'Online Security',
+  OnlineBackup: 'Online Backup',
+  DeviceProtectionPlan: 'Device Protection Plan',
+  PremiumTechSupport: 'Premium Tech Support',
+  StreamingTV: 'Streaming TV',
+  StreamingMovies: 'Streaming Movies',
+  StreamingMusic: 'Streaming Music',
+  UnlimitedData: 'Unlimited Data',
+  Contract: 'Contract',
+  PaperlessBilling: 'Paperless Billing',
+  PaymentMethod: 'Payment Method',
+  MonthlyCharge: 'Monthly Charge',
+};
+
+export function formatFeatureLabel(feature: string): string {
+  return FEATURE_DISPLAY_NAMES[feature] || feature;
+}
+
 export function buildPrintableHtml(report: ChurnReportResponse, customer: CustomerFeaturesInput, prediction: PredictionResult): string {
   const isChurn = prediction.predicted_churn === 1;
   const probPct = (prediction.churn_probability * 100).toFixed(2);
@@ -160,15 +196,26 @@ export function buildPrintableHtml(report: ChurnReportResponse, customer: Custom
       ? prediction.feature_contributions
           .map((fc) => {
             const sign = fc.contribution > 0 ? '+' : '';
-            const impactColor = fc.impact === 'Increases Churn' ? '#dc2626' : '#059669';
+            const impactColor =
+              fc.impact === 'Increases Churn'
+                ? '#dc2626'
+                : fc.impact === 'Reduces Churn'
+                ? '#059669'
+                : '#6b7280';
+            const readableName = formatFeatureLabel(fc.feature);
+            const valDisplay =
+              fc.feature_value !== undefined && fc.feature_value !== null
+                ? String(fc.feature_value)
+                : '-';
             return `<tr>
-              <td style="padding: 6px 10px; border-bottom: 1px solid #e5e7eb; font-weight: 500;">${fc.feature}</td>
+              <td style="padding: 6px 10px; border-bottom: 1px solid #e5e7eb; font-weight: 500;">${readableName}</td>
+              <td style="padding: 6px 10px; border-bottom: 1px solid #e5e7eb; font-weight: 600; color: #111827;">${valDisplay}</td>
               <td style="padding: 6px 10px; border-bottom: 1px solid #e5e7eb; font-family: monospace;">${sign}${fc.contribution.toFixed(4)}</td>
               <td style="padding: 6px 10px; border-bottom: 1px solid #e5e7eb; font-weight: 600; color: ${impactColor};">${fc.impact}</td>
             </tr>`;
           })
           .join('')
-      : `<tr><td colspan="3" style="padding: 10px; color: #6b7280;">No individual SHAP contributions recorded.</td></tr>`;
+      : `<tr><td colspan="4" style="padding: 10px; color: #6b7280;">No individual SHAP contributions recorded.</td></tr>`;
 
   const recList =
     prediction.retention_recommendations && prediction.retention_recommendations.length > 0
@@ -340,12 +387,16 @@ export function buildPrintableHtml(report: ChurnReportResponse, customer: Custom
     <tr><th>Streaming Music</th><td>${customer.StreamingMusic}</td><th>Unlimited Data</th><td>${customer.UnlimitedData}</td></tr>
   </table>
 
-  <h2>2. Key Feature Drivers (TreeSHAP Explainability)</h2>
+  <h2>2. Key Feature Drivers (TreeSHAP Explainability &bull; Log-Odds Scale)</h2>
+  <p style="font-size: 12px; color: #6b7280; margin-top: -4px; margin-bottom: 8px;">
+    SHAP contributions quantify additive impact in model log-odds space. Categorical attributes are aggregated at the original feature level.
+  </p>
   <table>
     <thead>
       <tr>
         <th>Feature Name</th>
-        <th>SHAP Contribution</th>
+        <th>Actual Customer Value</th>
+        <th>SHAP Contribution (Log-Odds)</th>
         <th>Impact on Churn</th>
       </tr>
     </thead>

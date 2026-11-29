@@ -16,6 +16,7 @@ from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.config import settings
 
@@ -56,17 +57,106 @@ class LoginRequest(BaseModel):
 
 
 # ==============================================================================
-# In-Memory Token Revocation Store
-# In multi-worker production deployments, replace this with a shared Redis store.
+# Token Revocation Store (Redis with Thread-Safe In-Memory TTL Fallback)
 # ==============================================================================
-_REVOKED_JTIS: Set[str] = set()
-_REVOCATION_LOCK = threading.Lock()
+class TokenRevocationStore:
+    """Manages revoked JWT tokens using Redis with automatic TTL expiration,
+
+    with thread-safe in-memory TTL dictionary fallback when Redis is unconfigured or unreachable.
+    """
+
+    def __init__(self, redis_url: Optional[str] = None) -> None:
+        self._redis_url = redis_url
+        self._redis_client = None
+        self._lock = threading.Lock()
+        self._memory_store: Dict[str, float] = {}  # jti: exp_timestamp
+        self._init_redis()
+
+    def _init_redis(self) -> None:
+        if self._redis_url:
+            try:
+                import redis
+                client = redis.Redis.from_url(
+                    self._redis_url,
+                    decode_responses=True,
+                    socket_connect_timeout=2.0,
+                    socket_timeout=2.0,
+                )
+                client.ping()
+                self._redis_client = client
+                logger.info("Connected to Redis for JWT token revocation.")
+            except Exception as exc:
+                logger.warning(
+                    "Redis revocation store unavailable (%s). Falling back to in-memory TTL store.",
+                    str(exc),
+                )
+                self._redis_client = None
+
+    def revoke(self, jti: str, exp_timestamp: float) -> bool:
+        """Revoke a token by its jti, persisting until exp_timestamp."""
+        if not jti:
+            return False
+
+        now = time.time()
+        ttl = max(1, int(exp_timestamp - now))
+
+        if self._redis_client:
+            try:
+                self._redis_client.set(f"teleguard:revoked_token:{jti}", "1", ex=ttl)
+                logger.info("SECURITY EVENT: Token jti '%s...' revoked in Redis (TTL: %ds).", jti[:8], ttl)
+                return True
+            except Exception as exc:
+                logger.warning("Redis error during revocation (%s); falling back to memory.", str(exc))
+
+        with self._lock:
+            self._cleanup_memory()
+            self._memory_store[jti] = exp_timestamp
+        logger.info("SECURITY EVENT: Token jti '%s...' revoked in memory store (TTL: %ds).", jti[:8], ttl)
+        return True
+
+    def is_revoked(self, jti: str) -> bool:
+        """Check if jti is marked as revoked."""
+        if not jti:
+            return False
+
+        if self._redis_client:
+            try:
+                val = self._redis_client.get(f"teleguard:revoked_token:{jti}")
+                if val is not None:
+                    return True
+            except Exception as exc:
+                logger.warning("Redis error checking revocation (%s); checking memory store.", str(exc))
+
+        with self._lock:
+            self._cleanup_memory()
+            return jti in self._memory_store
+
+    def _cleanup_memory(self) -> None:
+        """Prune expired JTIs from memory store."""
+        now = time.time()
+        expired = [k for k, exp in self._memory_store.items() if exp <= now]
+        for k in expired:
+            del self._memory_store[k]
+
+    def reset(self) -> None:
+        """Clear revocation state (primarily used in test suites)."""
+        with self._lock:
+            self._memory_store.clear()
+        if self._redis_client:
+            try:
+                keys = self._redis_client.keys("teleguard:revoked_token:*")
+                if keys:
+                    self._redis_client.delete(*keys)
+            except Exception:
+                pass
+
+
+token_revocation_store = TokenRevocationStore(settings.REDIS_URL)
 
 
 def revoke_token(token: str) -> bool:
-    """Revoke a token by adding its jti claim to the revocation blocklist."""
+    """Revoke a token by decoding its jti and exp claims and persisting to revocation store."""
     try:
-        # Decode without verifying expiration to allow revoking expired tokens as well
         payload = jwt.decode(
             token,
             settings.AUTH_SECRET_KEY,
@@ -74,48 +164,91 @@ def revoke_token(token: str) -> bool:
             options={"verify_exp": False},
         )
         jti = payload.get("jti")
+        exp = payload.get("exp")
+        exp_ts = float(exp) if exp else time.time() + (settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60)
         if jti:
-            with _REVOCATION_LOCK:
-                _REVOKED_JTIS.add(jti)
-            logger.info("SECURITY EVENT: Token revoked for user '%s' (jti: %s...)", payload.get("sub"), jti[:8])
-            return True
+            return token_revocation_store.revoke(jti, exp_ts)
     except Exception as exc:
         logger.warning("SECURITY EVENT: Failed token revocation attempt: %s", str(exc))
     return False
 
 
 def is_token_revoked(payload: Dict[str, Any]) -> bool:
-    """Check if token's jti is in the revocation blocklist."""
+    """Check if token payload's jti is present in the revocation store."""
     jti = payload.get("jti")
     if not jti:
         return False
-    with _REVOCATION_LOCK:
-        return jti in _REVOKED_JTIS
+    return token_revocation_store.is_revoked(jti)
 
 
 # ==============================================================================
-# Thread-Safe Login Rate Limiter (Brute-Force & Denial-of-Service Defense)
-# In multi-worker production deployments, replace this with Redis sliding-window.
+# Login Rate Limiter (Redis Atomic Sliding-Window with In-Memory Fallback)
 # ==============================================================================
 class LoginRateLimiter:
-    """Thread-safe sliding-window rate limiter for authentication endpoints.
+    """Sliding-window rate limiter for authentication endpoints.
 
     Protects against credential stuffing and brute-force attacks while preventing
-    account lockout denial-of-service (Account DoS) by keying lockouts to (client_ip)
-    and (client_ip, username) pairs.
+    account lockout denial-of-service (Account DoS) by keying lockouts to:
+      1. `ip:{client_ip}` (global limit per connecting IP)
+      2. `ip_user:{client_ip}:{username.lower()}` (targeted limit per IP + account)
+
+    Uses Redis pipelines with atomic ZREMRANGEBYSCORE/ZADD/EXPIRE operations when
+    available, falling back safely to a thread-safe local in-memory sliding window.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, redis_url: Optional[str] = None) -> None:
+        self._redis_url = redis_url
+        self._redis_client = None
         self._lock = threading.Lock()
         self._failures: Dict[str, List[float]] = {}
         self._lockouts: Dict[str, float] = {}
+        self._init_redis()
+
+    def _init_redis(self) -> None:
+        if self._redis_url:
+            try:
+                import redis
+                client = redis.Redis.from_url(
+                    self._redis_url,
+                    decode_responses=True,
+                    socket_connect_timeout=2.0,
+                    socket_timeout=2.0,
+                )
+                client.ping()
+                self._redis_client = client
+                logger.info("Connected to Redis for login rate limiting.")
+            except Exception as exc:
+                logger.warning(
+                    "Redis rate limiter unavailable (%s). Falling back to in-memory sliding-window limiter.",
+                    str(exc),
+                )
+                self._redis_client = None
 
     def _get_keys(self, client_ip: str, username: str) -> Tuple[str, str]:
         return f"ip:{client_ip}", f"ip_user:{client_ip}:{username.lower()}"
 
     def is_locked_out(self, client_ip: str, username: str) -> Tuple[bool, int]:
-        """Check if client IP or (client IP, username) is currently in lockout. Returns (is_locked, retry_after_seconds)."""
+        """Check if client IP or (client IP, username) is currently in lockout.
+
+        Returns (is_locked, retry_after_seconds).
+        """
         now = time.time()
+
+        if self._redis_client:
+            try:
+                max_retry = 0
+                is_locked = False
+                for key in self._get_keys(client_ip, username):
+                    redis_lockout_key = f"teleguard:ratelimit:lockout:{key}"
+                    ttl = self._redis_client.ttl(redis_lockout_key)
+                    if ttl and ttl > 0:
+                        is_locked = True
+                        max_retry = max(max_retry, int(ttl))
+                if is_locked:
+                    return True, max(1, max_retry)
+            except Exception as exc:
+                logger.warning("Redis error checking rate limit lockout (%s); checking memory.", str(exc))
+
         with self._lock:
             for key in self._get_keys(client_ip, username):
                 if key in self._lockouts:
@@ -132,6 +265,41 @@ class LoginRateLimiter:
         window = settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS
         max_attempts = settings.RATE_LIMIT_LOGIN_ATTEMPTS
         lockout_duration = settings.RATE_LIMIT_LOCKOUT_SECONDS
+
+        if self._redis_client:
+            try:
+                is_locked = False
+                for key in self._get_keys(client_ip, username):
+                    fail_key = f"teleguard:ratelimit:failures:{key}"
+                    lock_key = f"teleguard:ratelimit:lockout:{key}"
+
+                    pipe = self._redis_client.pipeline()
+                    # 1. Remove expired timestamps outside sliding window
+                    pipe.zremrangebyscore(fail_key, 0, now - window)
+                    # 2. Add current timestamp
+                    pipe.zadd(fail_key, {str(now): now})
+                    # 3. Get total count within window
+                    pipe.zcard(fail_key)
+                    # 4. Set expiry on failure set
+                    pipe.expire(fail_key, window * 2)
+                    results = pipe.execute()
+
+                    count = results[2]
+                    if count >= max_attempts:
+                        # Set lockout with TTL
+                        self._redis_client.set(lock_key, "1", ex=lockout_duration)
+                        self._redis_client.delete(fail_key)
+                        logger.warning(
+                            "SECURITY EVENT: Rate limit exceeded (Redis) for %s. Lockout %ds. IP: %s",
+                            key, lockout_duration, client_ip,
+                        )
+                        is_locked = True
+
+                if is_locked:
+                    return True, lockout_duration
+                return False, 0
+            except Exception as exc:
+                logger.warning("Redis error recording failure (%s); falling back to memory.", str(exc))
 
         with self._lock:
             is_locked = False
@@ -154,6 +322,16 @@ class LoginRateLimiter:
 
     def record_success(self, client_ip: str, username: str) -> None:
         """Clear failure history on successful login."""
+        if self._redis_client:
+            try:
+                for key in self._get_keys(client_ip, username):
+                    self._redis_client.delete(
+                        f"teleguard:ratelimit:failures:{key}",
+                        f"teleguard:ratelimit:lockout:{key}",
+                    )
+            except Exception as exc:
+                logger.warning("Redis error clearing rate limits (%s).", str(exc))
+
         with self._lock:
             for key in self._get_keys(client_ip, username):
                 self._failures.pop(key, None)
@@ -165,8 +343,16 @@ class LoginRateLimiter:
             self._failures.clear()
             self._lockouts.clear()
 
+        if self._redis_client:
+            try:
+                keys = self._redis_client.keys("teleguard:ratelimit:*")
+                if keys:
+                    self._redis_client.delete(*keys)
+            except Exception:
+                pass
 
-login_rate_limiter = LoginRateLimiter()
+
+login_rate_limiter = LoginRateLimiter(settings.REDIS_URL)
 
 
 # ==============================================================================
@@ -186,7 +372,7 @@ def hash_password(password: str, salt: Optional[str] = None) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify plain password against stored salt$hash in constant time."""
+    """Verify password against salt$hash representation using constant-time comparison."""
     try:
         salt, stored_hash = hashed_password.split("$")
         computed = hashlib.pbkdf2_hmac(
@@ -205,53 +391,118 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 _DUMMY_SALT = "00" * 16
 _DUMMY_HASH = hash_password("dummy_password_for_timing_mitigation", salt=_DUMMY_SALT)
 
-# Cached in-memory user registry with dynamic unique random salts
-_USER_STORE: Optional[Dict[str, Dict[str, Any]]] = None
-_STORE_LOCK = threading.Lock()
 
+# ==============================================================================
+# Database-Backed User Authentication with Fallback Support
+# ==============================================================================
+def get_user_database(db: Optional[Session] = None) -> Dict[str, Dict[str, Any]]:
+    """Return dictionary of registered users for backwards compatibility and audit tests."""
+    from app.database.session import SessionLocal
+    from app.repositories.user_repository import UserRepository
 
-def get_user_database() -> Dict[str, Dict[str, Any]]:
-    """Return in-memory authenticated user dictionary with unique random salts."""
-    global _USER_STORE
-    with _STORE_LOCK:
-        if (
-            _USER_STORE is None
-            or _USER_STORE.get(settings.ADMIN_USERNAME, {}).get("raw_password") != settings.ADMIN_PASSWORD
-        ):
-            _USER_STORE = {
-                settings.ADMIN_USERNAME: {
-                    "username": settings.ADMIN_USERNAME,
-                    "password_hash": hash_password(settings.ADMIN_PASSWORD),
-                    "role": UserRole.ADMIN.value,
-                    "raw_password": settings.ADMIN_PASSWORD,
-                },
-                "analyst": {
-                    "username": "analyst",
-                    "password_hash": hash_password("analyst123"),
-                    "role": UserRole.ANALYST.value,
-                    "raw_password": "analyst123",
-                },
-                "viewer": {
-                    "username": "viewer",
-                    "password_hash": hash_password("viewer123"),
-                    "role": UserRole.VIEWER.value,
-                    "raw_password": "viewer123",
-                },
+    session = db
+    close_session = False
+    if session is None:
+        try:
+            session = SessionLocal()
+            close_session = True
+        except Exception:
+            return {}
+
+    try:
+        repo = UserRepository(session)
+        users = repo.get_all_users()
+        if not users:
+            try:
+                repo.bootstrap_admin()
+                users = repo.get_all_users()
+            except Exception as b_exc:
+                logger.warning("Could not auto-bootstrap admin in get_user_database: %s", b_exc)
+
+        result = {}
+        for u in users:
+            roles = repo.get_user_roles(u)
+            result[u.username] = {
+                "id": str(u.id),
+                "username": u.username,
+                "password_hash": u.password_hash,
+                "role": roles[0] if roles else UserRole.VIEWER.value,
+                "is_active": u.is_active,
             }
-        return _USER_STORE
+        return result
+    finally:
+        if close_session and session:
+            session.close()
 
 
-def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:
-    """Authenticate username and password against the user database with timing attack mitigation."""
-    users = get_user_database()
-    user = users.get(username)
-    if user is None:
-        # Execute dummy verification to consume identical CPU cycles (~100,000 PBKDF2 iterations)
-        verify_password(password, _DUMMY_HASH)
-        return None
-    if not verify_password(password, user["password_hash"]):
-        return None
-    return user
+def authenticate_user(
+    username: str,
+    password: str,
+    db: Optional[Session] = None,
+) -> Optional[Dict[str, Any]]:
+    """Authenticate username and password against the database with timing attack mitigation.
+
+    Security guarantees:
+    - Constant-time verification using PBKDF2-HMAC-SHA256.
+    - Dummy hash verification on unknown username to equalize CPU execution time.
+    - Safe handling when database is unavailable.
+    """
+    from app.database.session import SessionLocal
+    from app.repositories.user_repository import UserRepository
+
+    session = db
+    close_session = False
+    if session is None:
+        try:
+            session = SessionLocal()
+            close_session = True
+        except Exception as exc:
+            logger.error("Database connection unavailable during authenticate_user: %s", str(exc))
+            # Run dummy verification to prevent timing discrepancy before raising
+            verify_password(password, _DUMMY_HASH)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Authentication service temporarily unavailable: database error.",
+            )
+
+    try:
+        repo = UserRepository(session)
+        user = repo.get_by_username(username)
+
+        if user is None:
+            # Execute dummy verification to consume identical CPU cycles (~100,000 PBKDF2 iterations)
+            verify_password(password, _DUMMY_HASH)
+            return None
+
+        if not user.is_active:
+            # Inactive account: consume dummy work to prevent timing enumeration
+            verify_password(password, _DUMMY_HASH)
+            logger.warning("SECURITY EVENT: Login attempted for inactive account '%s'.", username)
+            return None
+
+        if not verify_password(password, user.password_hash):
+            return None
+
+        # Success: update last login timestamp
+        try:
+            repo.update_last_login(user.id)
+        except Exception as exc:
+            logger.warning("Could not update last login for '%s': %s", username, str(exc))
+
+        roles = repo.get_user_roles(user)
+        primary_role = roles[0] if roles else UserRole.VIEWER.value
+
+        return {
+            "id": str(user.id),
+            "username": user.username,
+            "role": primary_role,
+            "roles": roles,
+            "password_hash": user.password_hash,
+            "is_active": user.is_active,
+        }
+    finally:
+        if close_session and session:
+            session.close()
 
 
 def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
@@ -322,7 +573,8 @@ async def get_current_user(
 
     payload = decode_access_token(token)
     username = payload.get("sub")
-    role = payload.get("role", UserRole.VIEWER.value)
+    roles_list = payload.get("roles")
+    role = payload.get("role") or (roles_list[0] if roles_list else None) or UserRole.VIEWER.value
     if not username:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

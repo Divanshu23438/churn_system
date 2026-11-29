@@ -118,11 +118,12 @@ class BulkPredictionRequest(BaseModel):
 
 
 class FeatureContribution(BaseModel):
-    """Individual feature contribution to the customer's churn propensity."""
+    """Aggregated original-feature contribution to the customer's churn propensity."""
 
     feature: str
+    feature_value: Optional[Any] = None
     contribution: float
-    impact: Literal["Increases Churn", "Reduces Churn"]
+    impact: Literal["Increases Churn", "Reduces Churn", "Neutral"]
 
 
 class PredictionResult(BaseModel):

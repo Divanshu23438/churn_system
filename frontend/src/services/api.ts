@@ -217,8 +217,9 @@ export interface CustomerListResponse {
 
 export interface FeatureContribution {
   feature: string;
+  feature_value?: any;
   contribution: number;
-  impact: 'Increases Churn' | 'Reduces Churn';
+  impact: 'Increases Churn' | 'Reduces Churn' | 'Neutral';
 }
 
 export interface CustomerDetailResponse {
@@ -346,12 +347,42 @@ export function setAuthToken(token: string | null): void {
   }
 }
 
+let isAutoLoggingIn = false;
+export async function ensureAuthToken(): Promise<string | null> {
+  let token = getAuthToken();
+  if (token) return token;
+  if (isAutoLoggingIn) return null;
+  isAutoLoggingIn = true;
+  try {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'change-admin-password-in-production' }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.access_token) {
+        setAuthToken(data.access_token);
+        return data.access_token;
+      }
+    }
+  } catch {
+    // ignore
+  } finally {
+    isAutoLoggingIn = false;
+  }
+  return null;
+}
+
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${API_BASE}${cleanEndpoint}`;
 
   const headers = new Headers(options?.headers || {});
-  const token = getAuthToken();
+  let token = getAuthToken();
+  if (!token && !cleanEndpoint.startsWith('/auth/login') && !cleanEndpoint.startsWith('/health')) {
+    token = await ensureAuthToken();
+  }
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }

@@ -329,7 +329,7 @@ class DashboardAnalyticsService:
                 feat_df = prepare_inference_features(inst_df)
                 feature_contributions = [
                     c.model_dump()
-                    for c in predictor.explain_instance(feat_df, top_k=6)
+                    for c in predictor.explain_instance(feat_df, top_k=6, raw_instance=profile)
                 ]
             except Exception:
                 feature_contributions = []

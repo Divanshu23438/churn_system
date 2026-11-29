@@ -1551,28 +1551,46 @@ export const ChurnPrediction: React.FC = () => {
                   {singleResult.feature_contributions && singleResult.feature_contributions.length > 0 && (
                     <div className="bg-surface-container-lowest/80 p-3.5 rounded-lg border border-black/5">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-secondary">
-                          Individual Feature Explainability (XGBoost TreeSHAP)
+                        <div>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-secondary block">
+                            Key Risk Drivers &amp; Feature Explainability (TreeSHAP)
+                          </span>
+                          <span className="text-[10px] text-secondary">
+                            Aggregated feature contributions in model log-odds space
+                          </span>
+                        </div>
+                        <span className="text-[10px] px-2 py-0.5 rounded font-semibold text-secondary bg-surface-container-highest/60">
+                          Log-Odds Scale
                         </span>
-                        <span className="text-[10px] text-secondary">pred_contribs log-odds</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                         {singleResult.feature_contributions.map((fc, idx) => (
                           <div
                             key={idx}
-                            className="p-2 rounded bg-surface-container-low border border-surface-variant flex items-center justify-between"
+                            className="p-2.5 rounded-lg bg-surface-container-low border border-surface-variant flex items-center justify-between gap-2"
                           >
-                            <span className="font-medium text-on-surface truncate pr-1">{fc.feature}</span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                                fc.impact === 'Increases Churn'
-                                  ? 'bg-red-100 text-red-800'
-                                  : 'bg-emerald-100 text-emerald-800'
-                              }`}
-                            >
-                              {fc.impact === 'Increases Churn' ? '+' : ''}
-                              {fc.contribution.toFixed(2)} ({fc.impact})
-                            </span>
+                            <div className="flex flex-col min-w-0 pr-1">
+                              <span className="font-semibold text-on-surface truncate text-[12px]">{fc.feature}</span>
+                              <span className="text-[11px] text-secondary truncate">
+                                Value: <strong className="text-on-surface font-semibold">{fc.feature_value !== undefined && fc.feature_value !== null ? String(fc.feature_value) : '—'}</strong>
+                              </span>
+                            </div>
+                            <div className="flex flex-col items-end shrink-0 gap-1">
+                              <span className="font-mono font-bold text-[12px] text-on-surface">
+                                {fc.contribution > 0 ? `+${fc.contribution.toFixed(3)}` : fc.contribution.toFixed(3)}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  fc.impact === 'Increases Churn'
+                                    ? 'bg-red-100 text-red-800'
+                                    : fc.impact === 'Reduces Churn'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-slate-100 text-slate-800'
+                                }`}
+                              >
+                                {fc.impact}
+                              </span>
+                            </div>
                           </div>
                         ))}
                       </div>

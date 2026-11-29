@@ -306,27 +306,46 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               {prediction.feature_contributions && prediction.feature_contributions.length > 0 && (
                 <div className="bg-surface-container-low/50 rounded-xl border border-surface-variant overflow-hidden">
                   <div className="px-4 py-3 bg-surface-container-low border-b border-surface-variant flex items-center justify-between">
-                    <h4 className="font-bold text-on-surface text-[14px]">
-                      2. TreeSHAP Key Risk Drivers &amp; Feature Impact
-                    </h4>
-                    <span className="text-[11px] text-secondary">Log-Odds Feature Contributions</span>
+                    <div>
+                      <h4 className="font-bold text-on-surface text-[14px]">
+                        2. TreeSHAP Key Risk Drivers &amp; Feature Impact
+                      </h4>
+                      <p className="text-[11px] text-secondary">
+                        Aggregated feature contributions in model log-odds space
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-semibold text-secondary px-2 py-0.5 rounded bg-surface-container-highest/60">
+                      Log-Odds Scale
+                    </span>
                   </div>
-                  <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12px]">
+                  <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12px]">
                     {prediction.feature_contributions.map((fc, idx) => (
                       <div
                         key={idx}
-                        className="p-2.5 rounded-lg bg-surface-container-lowest border border-surface-variant flex items-center justify-between"
+                        className="p-3 rounded-lg bg-surface-container-lowest border border-surface-variant flex items-center justify-between gap-3 shadow-xs"
                       >
-                        <span className="font-medium text-on-surface truncate pr-2">{fc.feature}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold shrink-0 ${
-                            fc.impact === 'Increases Churn'
-                              ? 'bg-red-100 text-red-800'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
-                        >
-                          {fc.contribution > 0 ? '+' : ''}{fc.contribution.toFixed(2)} ({fc.impact})
-                        </span>
+                        <div className="flex flex-col min-w-0 pr-1">
+                          <span className="font-bold text-on-surface truncate">{fc.feature}</span>
+                          <span className="text-[11px] text-secondary truncate">
+                            Value: <strong className="text-on-surface font-semibold">{fc.feature_value !== undefined && fc.feature_value !== null ? String(fc.feature_value) : '—'}</strong>
+                          </span>
+                        </div>
+                        <div className="flex flex-col items-end shrink-0 gap-1">
+                          <span className="font-mono font-bold text-[12px] text-on-surface">
+                            {fc.contribution > 0 ? `+${fc.contribution.toFixed(4)}` : fc.contribution.toFixed(4)}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              fc.impact === 'Increases Churn'
+                                ? 'bg-red-100 text-red-800'
+                                : fc.impact === 'Reduces Churn'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-800'
+                            }`}
+                          >
+                            {fc.impact}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
