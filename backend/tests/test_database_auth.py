@@ -369,3 +369,37 @@ def test_logout_and_revocation_lifecycle(client: TestClient) -> None:
     me_res2 = client.get("/api/v1/auth/me", headers=headers)
     assert me_res2.status_code == 401
     assert "Token has been revoked" in me_res2.json()["detail"]
+
+
+def test_env_auth_fallback_when_no_database() -> None:
+    """When ALLOW_ENV_AUTH_FALLBACK=True and DATABASE_URL is unset, admin env credentials authenticate cleanly."""
+    from app.database import session as session_mod
+
+    orig_factory = session_mod._SessionFactory
+    orig_engine = session_mod._engine
+    orig_url = session_mod.settings.DATABASE_URL
+    orig_fallback = session_mod.settings.ALLOW_ENV_AUTH_FALLBACK
+    orig_admin_user = session_mod.settings.ADMIN_USERNAME
+    orig_admin_pwd = session_mod.settings.ADMIN_PASSWORD
+    try:
+        session_mod.settings.DATABASE_URL = None
+        session_mod._SessionFactory = None
+        session_mod._engine = None
+        session_mod.settings.ALLOW_ENV_AUTH_FALLBACK = True
+        session_mod.settings.ADMIN_USERNAME = "prod_admin"
+        session_mod.settings.ADMIN_PASSWORD = "StrongAdminPassword2026!#"
+
+        user = authenticate_user("prod_admin", "StrongAdminPassword2026!#", db=None)
+        assert user is not None
+        assert user["username"] == "prod_admin"
+        assert user["role"] == "admin"
+
+        bad_user = authenticate_user("prod_admin", "wrong-password", db=None)
+        assert bad_user is None
+    finally:
+        session_mod.settings.DATABASE_URL = orig_url
+        session_mod._SessionFactory = orig_factory
+        session_mod._engine = orig_engine
+        session_mod.settings.ALLOW_ENV_AUTH_FALLBACK = orig_fallback
+        session_mod.settings.ADMIN_USERNAME = orig_admin_user
+        session_mod.settings.ADMIN_PASSWORD = orig_admin_pwd

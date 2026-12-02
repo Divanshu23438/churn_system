@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { api, type HealthResponse } from '../services/api';
+import { api, getAuthToken, setAuthToken, type HealthResponse } from '../services/api';
+import { LoginModal } from './LoginModal';
 
 export const Layout: React.FC = () => {
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -19,6 +20,11 @@ export const Layout: React.FC = () => {
   const [isCircleMenuOpen, setIsCircleMenuOpen] = useState(false);
   const [healthStatus, setHealthStatus] = useState<'connected' | 'disconnected' | 'checking'>('checking');
   const [healthMeta, setHealthMeta] = useState<HealthResponse | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(getAuthToken()));
+  const [authExpired, setAuthExpired] = useState<boolean>(false);
+  const [authVersion, setAuthVersion] = useState<number>(0);
+  const [currentUser, setCurrentUser] = useState<{ username: string; role: string } | null>(null);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState<boolean>(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -42,6 +48,53 @@ export const Layout: React.FC = () => {
     const interval = setInterval(checkBackendHealth, 30000);
     return () => clearInterval(interval);
   }, []);
+
+  // Track session expiration / logout events and verify existing token
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+      setAuthExpired(true);
+    };
+    const handleLoggedOut = () => {
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+      setAuthExpired(false);
+    };
+
+    window.addEventListener('teleguard:auth-expired', handleAuthExpired);
+    window.addEventListener('teleguard:logged-out', handleLoggedOut);
+
+    if (getAuthToken()) {
+      api
+        .getCurrentUser()
+        .then((user) => {
+          setCurrentUser(user);
+          setIsAuthenticated(true);
+        })
+        .catch(() => {
+          setAuthToken(null);
+          setIsAuthenticated(false);
+        });
+    }
+
+    return () => {
+      window.removeEventListener('teleguard:auth-expired', handleAuthExpired);
+      window.removeEventListener('teleguard:logged-out', handleLoggedOut);
+    };
+  }, []);
+
+  const handleLoginSuccess = (user: { username: string; role: string }) => {
+    setCurrentUser(user);
+    setIsAuthenticated(true);
+    setAuthExpired(false);
+    setAuthVersion((v) => v + 1);
+  };
+
+  const handleLogout = async () => {
+    setIsProfileMenuOpen(false);
+    await api.logout();
+  };
 
   // Dark mode class toggle
   useEffect(() => {
@@ -397,11 +450,38 @@ export const Layout: React.FC = () => {
             </button>
           </div>
 
-          {/* Profile Badge */}
-          <div className="flex items-center pl-1 sm:pl-2 border-l border-surface-variant shrink-0">
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-[12px] sm:text-[13px]">
+          {/* Profile Badge & Session Menu */}
+          <div className="relative flex items-center pl-1 sm:pl-2 border-l border-surface-variant shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+              title={currentUser ? `${currentUser.username} (${currentUser.role})` : 'Account'}
+              aria-label="Account Menu"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-[12px] sm:text-[13px] hover:opacity-90 transition-opacity"
+            >
               <span className="material-symbols-outlined text-[16px] sm:text-[18px]">person</span>
-            </div>
+            </button>
+
+            {isProfileMenuOpen && isAuthenticated && (
+              <div className="absolute right-0 top-10 w-48 bg-surface-container-lowest border border-surface-variant rounded-lg shadow-lg py-1.5 z-50">
+                <div className="px-3 py-1.5 border-b border-surface-variant">
+                  <div className="text-[12px] font-semibold text-on-surface truncate">
+                    {currentUser?.username || 'Authenticated User'}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-secondary">
+                    Role: {currentUser?.role || 'admin'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full text-left px-3 py-2 text-[12px] text-primary hover:bg-surface-container-low flex items-center gap-2 font-medium"
+                >
+                  <span className="material-symbols-outlined text-[16px]">logout</span>
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -410,8 +490,18 @@ export const Layout: React.FC = () => {
       <main
         className={`relative pt-16 bg-surface min-h-screen w-full px-3 sm:px-6 py-6 transition-all duration-300 ease-in-out ${mainPaddingClass}`}
       >
-        <Outlet />
+        {isAuthenticated ? (
+          <Outlet key={authVersion} />
+        ) : (
+          <div className="flex items-center justify-center min-h-[60vh] text-secondary text-[13px]">
+            Authentication required to view dashboard telemetry.
+          </div>
+        )}
       </main>
+
+      {!isAuthenticated && (
+        <LoginModal onSuccess={handleLoginSuccess} sessionExpired={authExpired} />
+      )}
     </div>
   );
 };

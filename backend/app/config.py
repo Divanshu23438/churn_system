@@ -64,6 +64,14 @@ class Settings(BaseSettings):
     ]
 
     # CORS Configuration
+    FRONTEND_URL: Optional[str] = Field(
+        default=None,
+        description="Deployed frontend origin (e.g. https://your-app.vercel.app) automatically added to CORS_ORIGINS.",
+    )
+    CORS_ORIGIN_REGEX: Optional[str] = Field(
+        default=None,
+        description="Optional regex for allowed CORS origins in production (e.g. Vercel preview URLs).",
+    )
     CORS_ORIGINS: List[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -75,6 +83,10 @@ class Settings(BaseSettings):
 
     # Authentication & Security
     AUTH_ENABLED: bool = True
+    ALLOW_ENV_AUTH_FALLBACK: bool = Field(
+        default=False,
+        description="Allow authenticating ADMIN_USERNAME/ADMIN_PASSWORD from env vars when DATABASE_URL is not configured.",
+    )
     AUTH_SECRET_KEY: str = Field(
         default="teleguard-default-dev-secret-key-change-in-production-min32chars",
         validation_alias=AliasChoices("AUTH_SECRET_KEY", "JWT_SECRET_KEY"),
@@ -159,6 +171,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
+        # Normalize CORS origins (strip trailing slashes) and append FRONTEND_URL if provided
+        normalized_origins = [o.strip().rstrip("/") for o in self.CORS_ORIGINS if o and o.strip()]
+        if self.FRONTEND_URL:
+            fe_origin = self.FRONTEND_URL.strip().rstrip("/")
+            if fe_origin and fe_origin not in normalized_origins:
+                normalized_origins.append(fe_origin)
+        self.CORS_ORIGINS = normalized_origins
+
         if self.ENVIRONMENT.lower() == "production":
             if "default" in self.AUTH_SECRET_KEY.lower() or len(self.AUTH_SECRET_KEY) < 32:
                 raise ValueError(

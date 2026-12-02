@@ -35,7 +35,7 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
                         length, max_bytes, request.url.path,
                     )
                     return JSONResponse(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                         content={"detail": f"Request payload exceeds maximum allowed file size of {settings.CSV_MAX_SIZE_MB} MB."},
                     )
             except ValueError:
@@ -79,9 +79,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_origin_regex=(
-        None
+        settings.CORS_ORIGIN_REGEX
         if settings.ENVIRONMENT.lower() == "production"
-        else r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+        else (settings.CORS_ORIGIN_REGEX or r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$")
     ),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],

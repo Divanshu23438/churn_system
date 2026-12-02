@@ -602,3 +602,17 @@ def test_production_security_validation_rejects_weak_and_default_secrets() -> No
         POSTGRES_PASSWORD="StrongPostgresPassword2026!#",
     )
     assert valid_prod.ENVIRONMENT == "production"
+
+
+def test_frontend_url_appended_to_cors_origins_without_trailing_slash() -> None:
+    """FRONTEND_URL is normalized and included in CORS_ORIGINS."""
+    from app.config import Settings
+
+    s = Settings(
+        ENVIRONMENT="production",
+        AUTH_SECRET_KEY="x" * 40,
+        ADMIN_PASSWORD="StrongAdminPassword2026!#",
+        FRONTEND_URL="https://teleguard-prod.vercel.app/",
+    )
+    assert "https://teleguard-prod.vercel.app" in s.CORS_ORIGINS
+    assert "https://teleguard-prod.vercel.app/" not in s.CORS_ORIGINS

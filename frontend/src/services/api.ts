@@ -349,29 +349,10 @@ export function setAuthToken(token: string | null): void {
 
 let isAutoLoggingIn = false;
 export async function ensureAuthToken(): Promise<string | null> {
-  let token = getAuthToken();
-  if (token) return token;
+  // Credentials must never be hardcoded in client bundles.
+  // Returns the active stored JWT token if present; otherwise UI prompts sign-in.
   if (isAutoLoggingIn) return null;
-  isAutoLoggingIn = true;
-  try {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'admin', password: 'change-admin-password-in-production' }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.access_token) {
-        setAuthToken(data.access_token);
-        return data.access_token;
-      }
-    }
-  } catch {
-    // ignore
-  } finally {
-    isAutoLoggingIn = false;
-  }
-  return null;
+  return getAuthToken();
 }
 
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
@@ -379,10 +360,7 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const url = `${API_BASE}${cleanEndpoint}`;
 
   const headers = new Headers(options?.headers || {});
-  let token = getAuthToken();
-  if (!token && !cleanEndpoint.startsWith('/auth/login') && !cleanEndpoint.startsWith('/health')) {
-    token = await ensureAuthToken();
-  }
+  const token = getAuthToken();
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }

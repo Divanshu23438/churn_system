@@ -457,6 +457,27 @@ def authenticate_user(
             session = SessionLocal()
             close_session = True
         except Exception as exc:
+            if settings.ALLOW_ENV_AUTH_FALLBACK and not settings.DATABASE_URL:
+                # Equalize execution time with DB PBKDF2 verification before checking env credentials
+                verify_password(password, _DUMMY_HASH)
+                user_ok = hmac.compare_digest(
+                    username.strip().encode("utf-8"),
+                    settings.ADMIN_USERNAME.strip().encode("utf-8"),
+                )
+                pwd_ok = hmac.compare_digest(
+                    password.encode("utf-8"),
+                    settings.ADMIN_PASSWORD.encode("utf-8"),
+                )
+                if user_ok and pwd_ok:
+                    return {
+                        "id": "env-admin",
+                        "username": settings.ADMIN_USERNAME.strip(),
+                        "role": UserRole.ADMIN.value,
+                        "roles": [UserRole.ADMIN.value],
+                        "is_active": True,
+                    }
+                return None
+
             logger.error("Database connection unavailable during authenticate_user: %s", str(exc))
             # Run dummy verification to prevent timing discrepancy before raising
             verify_password(password, _DUMMY_HASH)
